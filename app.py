@@ -9,6 +9,10 @@
   (HomePod -> WiiM, linear in between); with no points, it is HomePod x (1 + percent/100).
 - The HomePod is the master: the WiiM is pushed only when the HomePod volume or the
   preset changes. A manual WiiM change stays until then (or until "Resync").
+- Now Playing: what the HomePod plays (title, artist, position, source app) is read with
+  pyatv, and play/pause/next/previous/volume are sent through it. This also works when
+  someone else's iPhone streams to the HomePod: the HomePod relays the commands to it.
+  The album art comes from the WiiM (the HomePod doesn't share it).
 - Config lives in $DATA_DIR/config.json and is edited from the UI on $PORT.
 """
 
@@ -98,7 +102,11 @@ STATE = {
     "target": None,
     "override": False,        # WiiM volume changed by someone else since our last push
     "last_push": None,
+    "now": None,              # what the HomePod plays, see read_now_playing()
+    "wiim_title": None,       # title the WiiM receives (for the album art)
 }
+HP = {"atv": None}  # current pyatv connection to the HomePod, for the player controls
+CONTROLS = ("play", "pause", "play_pause", "next", "previous")
 EVENTS = collections.deque(maxlen=40)
 WAKE = None  # asyncio.Event, created inside the running loop
 SYNC = {"last_key": None, "last_sent": None, "rev": 0, "balance_key": None, "eq_key": None,
@@ -131,6 +139,7 @@ EVENT_TEXT = {
     "point_saved": "point saved for {preset}: HomePod {hp} → WiiM {vol}",
     "point_deleted": "point deleted for {preset}: {hp} → {vol}",
     "resync": "resync requested",
+    "control": "player: {action}",
 }
 
 
@@ -210,6 +219,36 @@ def eq_list():
     return json.loads(wiim("EQv2GetList:" + urllib.parse.quote(PEQ_URI, safe=""))).get("custom", [])
 
 
+def hex_text(value):
+    """The WiiM sends titles as hex-encoded UTF-8."""
+    try:
+        return bytes.fromhex(value).decode("utf-8", "replace") or None
+    except (TypeError, ValueError):
+        return value or None
+
+
+def wiim_artwork():
+    """Album art the WiiM received over AirPlay: (bytes, content type, title) or None."""
+    meta = json.loads(wiim("getMetaInfo")).get("metaData", {})
+    uri = meta.get("albumArtURI") or ""
+    if not uri.startswith(("http://", "https://")):
+        return None
+    with urllib.request.urlopen(uri, timeout=4, context=_SSL) as r:
+        data = r.read()
+    return data, image_type(data), meta.get("title")
+
+
+def image_type(data):
+    """The WiiM serves its JPEG as text/plain: tell the type from the bytes."""
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return "application/octet-stream"
+
+
 def read_wiim():
     delay = json.loads(wiim("GetSyncPlayExtraDelay"))["SyncPlayExtraDelay"]
     status = json.loads(wiim("getPlayerStatus"))
@@ -250,7 +289,7 @@ async def wiim_poller():
                 STATE["override"] = True
                 event("manual_volume", vol=vol)
             STATE.update(wiim_delay=delay, wiim_volume=vol, wiim_balance=balance, wiim_airplay=airplay,
-                         preset=name, wiim_reachable=True)
+                         preset=name, wiim_reachable=True, wiim_title=hex_text(status.get("Title")))
         except Exception as e:
             if STATE["wiim_reachable"]:
                 event("wiim_unreachable", error=e)
@@ -291,6 +330,24 @@ def is_ip(value):
         return False
 
 
+async def read_now_playing(atv):
+    """What the HomePod plays (its own music, or an AirPlay stream from a phone)."""
+    try:
+        p = await asyncio.wait_for(atv.metadata.playing(), 3)
+    except Exception:
+        return
+    try:
+        app = atv.metadata.app
+        app = app.name if app else None
+    except Exception:
+        app = None
+    STATE["now"] = {
+        "state": p.device_state.name.lower(),  # idle, loading, paused, playing, stopped, seeking
+        "title": p.title, "artist": p.artist, "album": p.album,
+        "position": p.position, "total": p.total_time, "app": app,
+    }
+
+
 async def find_homepod(loop, wanted):
     """Find a HomePod by IP, or by name over mDNS (so its IP may change)."""
     if is_ip(wanted):
@@ -322,10 +379,12 @@ async def homepod_connection():
             atv.audio.listener = vol_listener
             atv.listener = conn
             STATE.update(homepod_name=found.name, homepod_connected=True, homepod_volume=None)
+            HP["atv"] = atv
             event("homepod_connected", name=found.name, host=host)
             initial = atv.audio.volume
             while not conn.lost and CONF["homepod"].strip() == wanted:
                 await asyncio.sleep(1)
+                await read_now_playing(atv)
                 # Fallback in case a change is missed by the listener
                 if STATE["homepod_volume"] is None and atv.audio.volume != initial:
                     STATE["homepod_volume"] = float(atv.audio.volume)
@@ -336,7 +395,8 @@ async def homepod_connection():
             event("homepod_error", error=e)
             await asyncio.sleep(10)
         finally:
-            STATE.update(homepod_connected=False, homepod_volume=None)
+            STATE.update(homepod_connected=False, homepod_volume=None, now=None)
+            HP["atv"] = None
             if atv:
                 atv.close()
 
@@ -444,7 +504,7 @@ async def apply_eq(loop):
 # ---------------------------------------------------------------- web
 
 async def index(request):
-    return web.FileResponse(HERE / "index.html")
+    return web.FileResponse(HERE / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 async def api_state(request):
@@ -606,6 +666,62 @@ async def api_resync(request):
     return web.json_response({"ok": True})
 
 
+async def api_control(request):
+    """Player buttons, sent to the HomePod (which relays them to the phone that streams)."""
+    action = (await request.json()).get("action")
+    if action not in CONTROLS:
+        return error("control_unknown")
+    atv = HP["atv"]
+    if atv is None:
+        return error("homepod_offline", 503)
+    try:
+        await asyncio.wait_for(getattr(atv.remote_control, action)(), 5)
+    except Exception as e:
+        return error("control", 502, error=str(e) or type(e).__name__)
+    event("control", action=action)
+    if STATE["now"] and action in ("play", "pause", "play_pause"):  # shown before the next read
+        playing = STATE["now"]["state"] == "playing"
+        STATE["now"]["state"] = "playing" if action == "play" or (action == "play_pause" and not playing) else "paused"
+    return web.json_response({"ok": True})
+
+
+async def api_volume(request):
+    """Set the HomePod volume (0-100); the WiiM follows through its curve."""
+    level = max(0.0, min(100.0, float((await request.json())["level"])))
+    atv = HP["atv"]
+    if atv is None:
+        return error("homepod_offline", 503)
+    try:
+        await asyncio.wait_for(atv.audio.set_volume(level), 5)
+    except Exception as e:
+        return error("control", 502, error=str(e) or type(e).__name__)
+    STATE["homepod_volume"] = level
+    WAKE.set()
+    return web.json_response({"ok": True})
+
+
+async def api_artwork(request):
+    """Album art of the current track, from the WiiM, else from the HomePod. 404 if none."""
+    loop = asyncio.get_running_loop()
+    title = (STATE["now"] or {}).get("title")
+    try:
+        art = await loop.run_in_executor(None, wiim_artwork)
+        if art and art[1].startswith("image/") and (not title or not art[2] or art[2] == title):  # not the previous track's
+            return web.Response(body=art[0], content_type=art[1], headers={"Cache-Control": "max-age=3600"})
+    except Exception:
+        pass
+    atv = HP["atv"]
+    if atv is not None:
+        try:
+            info = await asyncio.wait_for(atv.metadata.artwork(width=600), 4)
+            if info and info.bytes:
+                return web.Response(body=info.bytes, content_type=info.mimetype or "image/jpeg",
+                                    headers={"Cache-Control": "max-age=3600"})
+        except Exception:
+            pass
+    return web.Response(status=404)
+
+
 async def api_scan(request):
     confs = await pyatv.scan(asyncio.get_running_loop(), timeout=5)
     devices = [{"name": c.name, "address": str(c.address), "model": c.device_info.model_str}
@@ -629,6 +745,10 @@ async def main():
         web.post("/api/point/delete", api_point_delete),
         web.post("/api/resync", api_resync),
         web.get("/api/scan", api_scan),
+        web.post("/api/control", api_control),
+        web.post("/api/volume", api_volume),
+        web.get("/api/artwork", api_artwork),
+        web.static("/static", HERE / "static"),
     ])
     runner = web.AppRunner(app)
     await runner.setup()

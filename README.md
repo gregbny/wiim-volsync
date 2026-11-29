@@ -6,7 +6,9 @@ Apple HomePod in an AirPlay multiroom group:
 - **The WiiM follows the HomePod's volume**, through a correction curve you calibrate by ear.
 - **Listening-position presets** (e.g. Dining / Living room / Movie) bundle the WiiM's
   multiroom sync delay, balance, PEQ profile and volume correction.
-- **A small web UI** (English / French) to switch, edit and calibrate presets.
+- **A "Now Playing" screen** for the phone (add it to the home screen): album art, title,
+  play/pause, next/previous and volume, even when someone else's iPhone is streaming.
+- **A small web UI** (English / French), behind the cog, to switch, edit and calibrate presets.
 - **Optional HomeKit control**: a Homebridge "TV" whose inputs are the presets.
 
 Runs as a single Docker container (made for Unraid, works anywhere with host networking).
@@ -25,6 +27,21 @@ Runs as a single Docker container (made for Unraid, works anywhere with host net
   preset changes. A manual WiiM change stays until then, or until "Resync".
 - The HomePod is found **by name** on the network (mDNS), so its IP may change. Its volume is
   read with [pyatv](https://pyatv.dev), no pairing needed.
+
+## Now Playing
+
+The home page shows what the HomePod plays, with its controls. On an iPhone, open
+`http://<server-ip>:8089` in Safari, then **Share → Add to Home Screen**: it opens full
+screen, like an app.
+
+- Title, artist, album, position and source app come from the HomePod (pyatv).
+- Play/pause, next and previous go to the HomePod, which relays them to the device that
+  streams. So anyone at home can pause music that someone else's iPhone sends over AirPlay.
+- The volume slider sets the HomePod; the WiiM follows through the active preset's curve.
+- The album art comes from the WiiM (the HomePod doesn't share it), so it shows when the
+  WiiM is part of the AirPlay group.
+- The preset buttons under the player switch the listening position. Everything else
+  (calibration, presets, settings, log) is behind the cog.
 
 ## Install on Unraid
 
@@ -95,6 +112,7 @@ All on `https://<wiim>/httpapi.asp?command=` (self-signed certificate):
 | Volume, AirPlay    | `getPlayerStatus`, `setPlayerCmd:vol:<0-100>`                               |
 | Balance            | `getChannelBalance`, `setChannelBalance:<-1.0..1.0>`                        |
 | PEQ profiles       | `EQv2GetList:<plugin URI>`, `EQGetLV2SourceBandEx:<json>`, `EQv2SourceLoad:<json>` |
+| Album art, titles  | `getMetaInfo` (`albumArtURI`; the JPEG is served as `text/plain`), `getPlayerStatus` (hex-encoded `Title`) |
 
 PEQ commands use the plugin URI `http://moddevices.com/plugins/caps/EqNp` and a JSON
 parameter (`source_name`, `pluginURI`, `Name`), URL-encoded. Thanks to

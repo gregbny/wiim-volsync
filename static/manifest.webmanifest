@@ -1,0 +1,14 @@
+{
+  "name": "WiiM Volume Sync",
+  "short_name": "Now Playing",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1b1440",
+  "theme_color": "#1b1440",
+  "icons": [
+    {"src": "/static/icon-180.png", "sizes": "180x180", "type": "image/png"},
+    {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}

@@ -2,8 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>WiiM Volume Sync</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Now Playing</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Now Playing">
+<meta name="theme-color" content="#1b1440">
+<link rel="manifest" href="/static/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icon-180.png">
 <style>
   :root { --bg:#f6f6f4; --card:#fff; --fg:#1d1d1f; --mute:#6e6e73; --line:#e3e3e0; --accent:#2f6fdf;
           --c0:#d9822b; --c1:#2f6fdf; --c2:#8e44ad; --c3:#2a9d8f; --warn:#c0392b; }
@@ -47,11 +54,107 @@
   header { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; }
   header h1 { margin:0; }
   #lang { font-size:13px; padding:4px 10px; }
+
+  /* ------------------------------------------------ settings view (behind the cog) */
+  #settingsView { position:fixed; inset:0; z-index:20; overflow:auto; -webkit-overflow-scrolling:touch; background:var(--bg);
+                  padding-top:env(safe-area-inset-top); padding-bottom:env(safe-area-inset-bottom); }
+  #settingsView[hidden] { display:none; }
+  #settingsView header .row { gap:8px; }
+  #back { padding:4px 10px; font-size:13px; }
+
+  /* ------------------------------------------------ Now Playing (liquid glass) */
+  html, body { height:100%; }
+  body { background:#1b1440; overscroll-behavior:none; }
+  #bg { position:fixed; inset:0; overflow:hidden; z-index:0;
+        background: radial-gradient(120% 80% at 10% 0%, #4f46e5 0%, transparent 60%),
+                    radial-gradient(100% 70% at 100% 100%, #db2777 0%, transparent 55%), #1b1440; }
+  #bg img { position:absolute; inset:-15%; width:130%; height:130%; object-fit:cover; filter:blur(60px) saturate(1.6) brightness(.6);
+            opacity:0; transition:opacity .8s ease; }
+  #bg img.on { opacity:1; }
+  #bg::after { content:""; position:absolute; inset:0; background:linear-gradient(180deg, rgba(0,0,0,.15), rgba(0,0,0,.45)); }
+  #player { position:relative; z-index:1; min-height:100%; color:#fff; display:flex; flex-direction:column; align-items:center;
+            padding:calc(env(safe-area-inset-top) + 12px) 20px calc(env(safe-area-inset-bottom) + 20px); gap:18px;
+            -webkit-user-select:none; user-select:none; }
+  .glass { background:rgba(255,255,255,.10); text-shadow:0 1px 2px rgba(0,0,0,.18); -webkit-backdrop-filter:blur(28px) saturate(180%); backdrop-filter:blur(28px) saturate(180%);
+           border:1px solid rgba(255,255,255,.22); box-shadow:inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 0 rgba(255,255,255,.06), 0 12px 40px rgba(0,0,0,.28); }
+  .ptop { width:100%; max-width:440px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .where { font-size:13px; font-weight:600; letter-spacing:.02em; opacity:.85; padding:7px 14px; border-radius:99px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pbtn { font:inherit; color:#fff; background:none; border:0; padding:0; cursor:pointer; display:grid; place-items:center;
+          -webkit-tap-highlight-color:transparent; transition:transform .12s ease, background .2s ease; }
+  .pbtn:active { transform:scale(.9); }
+  .pbtn svg { fill:currentColor; }
+  .pbtn.round { width:40px; height:40px; border-radius:50%; }
+  .art { width:min(78vw, 42vh, 380px); aspect-ratio:1; border-radius:24px; overflow:hidden; position:relative; flex-shrink:0; display:grid; place-items:center; }
+  .art img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0; transition:opacity .6s ease; }
+  .art img.on { opacity:1; }
+  .art svg { width:34%; fill:rgba(255,255,255,.5); }
+  .panel { width:100%; max-width:440px; border-radius:30px; padding:20px 22px 18px; }
+  .ptitle { font-size:22px; font-weight:700; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .partist { font-size:16px; opacity:.72; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .prog { margin-top:16px; }
+  .bar { height:5px; border-radius:99px; background:rgba(255,255,255,.22); overflow:hidden; }
+  .bar div { height:100%; width:0; background:rgba(255,255,255,.9); border-radius:99px; transition:width .5s linear; }
+  .times { display:flex; justify-content:space-between; font-size:12px; opacity:.6; margin-top:6px; font-variant-numeric:tabular-nums; }
+  .ctrls { display:flex; justify-content:center; align-items:center; gap:34px; margin:10px 0 14px; }
+  .ctrls .pbtn svg { width:34px; height:34px; }
+  .ctrls #pp { width:72px; height:72px; border-radius:50%; }
+  .ctrls #pp svg { width:36px; height:36px; }
+  .vol { display:flex; align-items:center; gap:12px; }
+  .vol svg { width:20px; height:20px; fill:rgba(255,255,255,.75); flex-shrink:0; }
+  .vol input { -webkit-appearance:none; appearance:none; flex:1; height:28px; background:transparent; margin:0; --p:0%; }
+  .vol input::-webkit-slider-runnable-track { height:6px; border-radius:99px;
+      background:linear-gradient(90deg, rgba(255,255,255,.92) var(--p), rgba(255,255,255,.22) var(--p)); }
+  .vol input::-moz-range-track { height:6px; border-radius:99px; background:rgba(255,255,255,.22); }
+  .vol input::-moz-range-progress { height:6px; border-radius:99px; background:rgba(255,255,255,.92); }
+  .vol input::-webkit-slider-thumb { -webkit-appearance:none; width:22px; height:22px; margin-top:-8px; border-radius:50%; background:#fff;
+      box-shadow:0 2px 8px rgba(0,0,0,.35); }
+  .vol input::-moz-range-thumb { width:22px; height:22px; border:0; border-radius:50%; background:#fff; }
+  .vinfo { text-align:center; font-size:12px; opacity:.6; margin-top:8px; font-variant-numeric:tabular-nums; }
+  .chips { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; max-width:440px; }
+  .chip { font:inherit; font-size:14px; font-weight:600; color:#fff; padding:9px 16px; border-radius:99px; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  .chip.on { background:rgba(255,255,255,.92); color:#1b1440; }
+  #toast { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 24px); transform:translate(-50%, 20px); z-index:30; color:#fff;
+           padding:10px 18px; border-radius:99px; font-size:14px; opacity:0; pointer-events:none; transition:all .3s ease; max-width:90vw; background:rgba(30,30,40,.6); }
+  #toast.on { opacity:1; transform:translate(-50%, 0); }
+  @media (min-height: 820px) { #player { justify-content:center; } }
 </style>
 </head>
 <body>
+<div id="bg"><img id="bgArt" alt=""></div>
+<section id="player">
+  <div class="ptop">
+    <div class="where glass" id="where"></div>
+    <button class="pbtn round glass" id="cog" data-i18n-title="settings" data-i18n-aria="settings">
+      <svg viewBox="0 0 24 24" width="20" height="20"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
+    </button>
+  </div>
+  <div class="art glass">
+    <svg viewBox="0 0 24 24"><path d="M12 3v10.6A4 4 0 1 0 14 17V7h4V3z"/></svg>
+    <img id="art" alt="">
+  </div>
+  <div class="panel glass">
+    <div class="ptitle" id="ptitle"></div>
+    <div class="partist" id="partist">&nbsp;</div>
+    <div class="prog"><div class="bar"><div id="bar"></div></div><div class="times"><span id="pos">0:00</span><span id="dur">0:00</span></div></div>
+    <div class="ctrls">
+      <button class="pbtn" id="prev" data-i18n-aria="previous"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zM9.5 12 18 18V6z"/></svg></button>
+      <button class="pbtn glass" id="pp" data-i18n-aria="play"><svg viewBox="0 0 24 24" id="ppIcon"><path d="M8 5v14l11-7z"/></svg></button>
+      <button class="pbtn" id="next" data-i18n-aria="next"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
+    </div>
+    <div class="vol">
+      <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9z"/></svg>
+      <input type="range" id="vol" min="0" max="100" step="1" value="0" data-i18n-aria="volume">
+      <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>
+    </div>
+    <div class="vinfo" id="vinfo"></div>
+  </div>
+  <div class="chips" id="chips"></div>
+</section>
+<div id="toast" class="glass"></div>
+
+<div id="settingsView" hidden>
 <main>
-  <header><h1>WiiM Volume Sync</h1><button id="lang" title="Language / Langue"></button></header>
+  <header><div class="row"><button id="back"></button><h1 data-i18n="settings_title"></h1></div><button id="lang" title="Language / Langue"></button></header>
   <div class="grid">
     <section class="card">
       <h2 data-i18n="live"></h2>
@@ -112,6 +215,7 @@
     </section>
   </div>
 </main>
+</div>
 
 <script>
 // ---------------------------------------------------------------- translations
@@ -152,6 +256,11 @@ const I18N = {
     err_presets_count: 'between 1 and {max} presets (inputs of the HomeKit TV)', err_presets_names: 'each preset needs a name, different from the others',
     err_presets_delays: 'two presets have the same delay: the app could not tell them apart', err_balance_unknown: 'preset or WiiM balance unknown',
     err_preset_unknown: 'unknown preset', err_point_unknown: 'preset, HomePod or WiiM volume unknown', err_wiim: 'WiiM: {error}', err_eqlist: 'cannot read the EQ list: {error}',
+    // player
+    settings_title: 'Settings', back: '‹ Back', np_nothing: 'Nothing playing', np_hp_off: 'HomePod disconnected', np_via: 'via {app}',
+    np_vol: 'HomePod {hp} · WiiM {wiim}', np_vol_unknown: 'HomePod volume unknown until it changes',
+    play: 'Play', pause: 'Pause', next: 'Next', previous: 'Previous', volume: 'Volume',
+    ev_control: 'player: {action}', err_control_unknown: 'unknown command', err_homepod_offline: 'HomePod not connected', err_control: 'HomePod: {error}',
   },
   fr: {
     live: 'En direct', target: 'Cible WiiM', resync: 'Resynchroniser', curves: 'Courbes', presets: 'Presets', settings: 'Réglages', log: 'Journal',
@@ -185,6 +294,10 @@ const I18N = {
     err_presets_count: 'entre 1 et {max} presets (entrées de la TV HomeKit)', err_presets_names: 'chaque preset doit avoir un nom, différent des autres',
     err_presets_delays: "deux presets ont le même délai : l'app ne pourrait pas les distinguer", err_balance_unknown: 'preset ou balance WiiM inconnu',
     err_preset_unknown: 'preset inconnu', err_point_unknown: 'preset, volume HomePod ou WiiM inconnu', err_wiim: 'WiiM : {error}', err_eqlist: 'liste des EQ illisible : {error}',
+    settings_title: 'Réglages', back: '‹ Retour', np_nothing: 'Rien en lecture', np_hp_off: 'HomePod déconnecté', np_via: 'via {app}',
+    np_vol: 'HomePod {hp} · WiiM {wiim}', np_vol_unknown: "Volume HomePod inconnu jusqu'à son premier changement",
+    play: 'Lecture', pause: 'Pause', next: 'Suivant', previous: 'Précédent', volume: 'Volume',
+    ev_control: 'lecteur : {action}', err_control_unknown: 'commande inconnue', err_homepod_offline: 'HomePod non connecté', err_control: 'HomePod : {error}',
   },
 };
 const LANGS = ['en', 'fr'];
@@ -197,6 +310,8 @@ function applyLang() {
   document.querySelectorAll('[data-i18n]').forEach(e => e.textContent = t(e.dataset.i18n));
   document.querySelectorAll('[data-i18n-placeholder]').forEach(e => e.placeholder = t(e.dataset.i18nPlaceholder));
   document.querySelectorAll('[data-i18n-title]').forEach(e => e.title = t(e.dataset.i18nTitle));
+  document.querySelectorAll('[data-i18n-aria]').forEach(e => e.setAttribute('aria-label', t(e.dataset.i18nAria)));
+  $('back').textContent = t('back');
   $('lang').textContent = LANGS[(LANGS.indexOf(lang) + 1) % LANGS.length].toUpperCase();
   if (data) { if (!presetsDirty) renderPresets(); render(); }
 }
@@ -212,11 +327,96 @@ const eventText = e => t('ev_' + e.key, e.params) + (e.params && e.params.dry ? 
 async function api(path, body) {
   const r = await fetch(path, body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
   const j = await r.json();
-  if (!r.ok) alert(j.error ? t('err_' + j.error, j.params) : t('error'));
+  if (!r.ok) toast(j.error ? t('err_' + j.error, j.params) : t('error'));
   return j;
 }
 
+let toastTimer = null;
+function toast(msg) {
+  $('toast').textContent = msg; $('toast').classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('on'), 3500);
+}
+
+// ---------------------------------------------------------------- Now Playing
+let fetchedAt = 0, artKey = null, artOk = false, volHold = 0, volTimer = null, volPending = null;
+let ppHold = null;  // {state, until}: the HomePod reports a pause/play a few seconds late
+const fmtTime = sec => { sec = Math.max(0, Math.floor(sec || 0)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
+const ICON_PLAY = '<path d="M8 5v14l11-7z"/>', ICON_PAUSE = '<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>';
+
+function nowInfo() {
+  const s = data.state, n = {...(s.now || {})};
+  if (ppHold && Date.now() < ppHold.until && n.state !== ppHold.state) n.state = ppHold.state;
+  else ppHold = null;
+  const title = n.title || (s.wiim_airplay ? s.wiim_title : null);
+  return {s, n, title, playing: n.state === 'playing' || (!s.now && s.wiim_airplay)};
+}
+
+function renderPlayer() {
+  const {s, n, title, playing} = nowInfo();
+  $('where').textContent = (s.homepod_name || 'HomePod') + (n.app ? ' · ' + t('np_via', {app: n.app}) : '');
+  $('ptitle').textContent = title || t(s.homepod_connected ? 'np_nothing' : 'np_hp_off');
+  $('partist').textContent = [n.artist, n.album].filter(Boolean).join(' — ') || '\u00a0';
+  $('ppIcon').innerHTML = playing ? ICON_PAUSE : ICON_PLAY;
+  $('pp').setAttribute('aria-label', t(playing ? 'pause' : 'play'));
+  tickProgress();
+  if (Date.now() > volHold) setVol(s.homepod_volume == null ? 0 : s.homepod_volume);
+  $('vinfo').textContent = s.homepod_volume == null ? t('np_vol_unknown')
+    : t('np_vol', {hp: Math.round(s.homepod_volume), wiim: s.wiim_volume == null ? '–' : s.wiim_volume});
+  const key = title ? title + '|' + (n.album || '') : null;
+  if (key !== artKey) loadArt(key);
+  const chips = data.conf.presets.map(p => `<button class="chip glass ${p.name === s.preset ? 'on' : ''}" data-act="${esc(p.name)}">${esc(p.name)}</button>`).join('');
+  if ($('chips').dataset.html !== chips) { $('chips').innerHTML = chips; $('chips').dataset.html = chips; }
+}
+
+function tickProgress() {
+  if (!data) return;
+  const {n} = nowInfo();
+  const total = n.total || 0;
+  const pos = Math.min(total || Infinity, (n.position || 0) + (n.state === 'playing' ? (Date.now() - fetchedAt) / 1000 : 0));
+  $('bar').style.width = total ? (pos / total * 100).toFixed(2) + '%' : '0';
+  $('pos').textContent = fmtTime(total ? pos : 0);
+  $('dur').textContent = total ? '-' + fmtTime(total - pos) : '0:00';
+}
+
+function setVol(v) { $('vol').value = Math.round(v); $('vol').style.setProperty('--p', Math.round(v) + '%'); }
+
+function loadArt(key) {
+  artKey = key; artOk = false;
+  const show = src => { for (const id of ['art', 'bgArt']) { $(id).src = src; $(id).classList.add('on'); } };
+  const hide = () => { for (const id of ['art', 'bgArt']) $(id).classList.remove('on'); };
+  if (!key) { hide(); return; }
+  // The WiiM may update its picture a moment after the title: try again a few seconds later.
+  [0, 4000, 10000].forEach((delay, i) => setTimeout(() => {
+    if (artKey !== key) return;
+    const img = new Image();
+    img.onload = () => { if (artKey === key) { artOk = true; show(img.src); } };
+    img.onerror = () => { if (artKey === key && !artOk) hide(); };
+    img.src = '/api/artwork?k=' + encodeURIComponent(key) + '&try=' + i;
+  }, delay));
+}
+
+async function control(action) {
+  if (action === 'play' || action === 'pause') { ppHold = {state: action === 'play' ? 'playing' : 'paused', until: Date.now() + 4000}; renderPlayer(); }
+  else ppHold = null;
+  const r = await api('/api/control', {action});
+  if (!r.ok) ppHold = null;
+  setTimeout(refresh, 600);
+}
+
+function sendVol() {
+  if (volPending == null) return;
+  const level = volPending; volPending = null;
+  api('/api/volume', {level});
+}
+
+function showSettings(on) {
+  $('settingsView').hidden = !on;
+  document.body.style.overflow = on ? 'hidden' : '';
+  if (on) $('settingsView').scrollTop = 0;
+}
+
 function render() {
+  renderPlayer();
   const s = data.state, c = data.conf;
   $('hp').textContent = s.homepod_volume == null ? '?' : Math.round(s.homepod_volume);
   $('hpName').textContent = (s.homepod_name || 'HomePod') + (s.homepod_volume == null && s.homepod_connected ? ' · ' + t('move_volume') : '');
@@ -310,7 +510,7 @@ function renderChart() {
 }
 
 async function refresh() {
-  try { data = await (await fetch('/api/state')).json(); render(); } catch (e) {}
+  try { data = await (await fetch('/api/state')).json(); fetchedAt = Date.now(); render(); } catch (e) {}
 }
 
 $('lang').onclick = () => { lang = LANGS[(LANGS.indexOf(lang) + 1) % LANGS.length]; localStorage.setItem('lang', lang); applyLang(); };
@@ -361,6 +561,25 @@ $('scanResults').addEventListener('click', e => {
   if (!e.target.dataset.a) return;
   $('homepod').value = e.target.dataset.a; settingsDirty = true;
 });
+
+$('pp').onclick = () => control(nowInfo().playing ? 'pause' : 'play');
+$('prev').onclick = () => control('previous');
+$('next').onclick = () => control('next');
+$('vol').addEventListener('input', e => {
+  setVol(+e.target.value);
+  volHold = Date.now() + 2500; volPending = +e.target.value;   // don't jump back while the HomePod catches up
+  if (!volTimer) volTimer = setTimeout(() => { volTimer = null; sendVol(); }, 150);
+});
+$('vol').addEventListener('change', () => { volHold = Date.now() + 2500; sendVol(); });
+$('chips').addEventListener('click', async e => {
+  if (!e.target.dataset.act) return;
+  await api('/api/activate', {preset: e.target.dataset.act}); refresh();
+});
+$('cog').onclick = () => { location.hash = 'settings'; };
+$('back').onclick = () => { if (history.length > 1 && location.hash) history.back(); else location.hash = ''; };
+window.addEventListener('hashchange', () => showSettings(location.hash === '#settings'));
+showSettings(location.hash === '#settings');
+setInterval(tickProgress, 500);
 
 applyLang();
 fetch('/api/eqlist').then(r => r.json()).then(l => { if (Array.isArray(l)) { eqNames = l; if (!presetsDirty && draft) renderPresets(); } }).catch(() => {});
