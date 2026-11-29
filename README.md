@@ -11,6 +11,8 @@ les régler et calibrer.
   « Sync WiiM » de Homebridge ([homebridge/](homebridge/)) ou par l'app WiiM.
   Quand il change, l'app applique sa balance et son EQ ; un réglage manuel sur la
   WiiM reste jusqu'au prochain changement de preset.
+- **Changer de preset** : depuis la TV HomeKit, l'app WiiM, ou les boutons de
+  l'interface (la TV HomeKit suit en 10 s environ).
 - **Volume** : WiiM = courbe(volume HomePod). Sans point de calibration :
   HomePod × (1 + correction %). Avec des points, la courbe passe par eux
   (linéaire entre deux points, proportionnelle au-delà du dernier).

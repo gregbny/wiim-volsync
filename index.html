@@ -58,6 +58,7 @@
         <div><div class="big" id="wv">–</div><div class="lbl">WiiM</div></div>
       </div>
       <div class="badges" id="badges"></div>
+      <div class="row" id="switch" style="justify-content:center;margin-bottom:12px"></div>
       <div class="row" style="justify-content:center">
         <button class="primary" id="savePoint">Enregistrer ce point</button>
         <button id="resync">Resynchroniser</button>
@@ -150,6 +151,8 @@ function render() {
   if (ap && ap.balance != null && s.wiim_balance != null && Math.abs(ap.balance - s.wiim_balance) > 0.005)
     b.push('<span class="badge warn">Balance manuelle</span>');
   $('badges').innerHTML = b.join('');
+  const sw = c.presets.map(p => `<button data-act="${esc(p.name)}" class="${p.name === s.preset ? 'primary' : ''}">${esc(p.name)}</button>`).join('');
+  if ($('switch').dataset.html !== sw) { $('switch').innerHTML = sw; $('switch').dataset.html = sw; }
   $('savePoint').disabled = !(s.preset && s.homepod_volume != null && s.wiim_volume != null);
   $('savePoint').textContent = s.preset ? `Enregistrer ce point pour ${s.preset}` : 'Enregistrer ce point';
   $('events').innerHTML = data.events.map(e => `<li>${e.replace(/</g,'&lt;')}</li>`).join('');
@@ -245,6 +248,10 @@ $('savePresets').onclick = async () => {
                                       default_preset: draftDefault});
   if (r.ok) { presetsDirty = false; refresh(); }
 };
+$('switch').addEventListener('click', async e => {
+  if (!e.target.dataset.act) return;
+  await api('/api/activate', {preset: e.target.dataset.act}); refresh();
+});
 $('saveBalance').onclick = async () => { await api('/api/balance', {}); presetsDirty = false; refresh(); };
 for (const id of ['homepod', 'wiim_host', 'sync_enabled', 'only_when_airplay', 'dry_run'])
   $(id).addEventListener('input', () => settingsDirty = true);

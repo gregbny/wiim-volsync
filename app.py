@@ -477,6 +477,25 @@ async def api_balance(request):
     return web.json_response({"ok": True})
 
 
+async def api_activate(request):
+    """Switch the WiiM to a preset (sets its delay; balance, EQ and volume follow).
+    The HomeKit TV picks it up at its next poll."""
+    body = await request.json()
+    preset = find_preset(name=body.get("preset"))
+    if preset is None:
+        return web.json_response({"ok": False, "error": "preset inconnu"}, status=400)
+    delay = float(preset["delay"])
+    try:
+        await asyncio.get_running_loop().run_in_executor(None, wiim, f"SetSyncPlayExtraDelay:{delay:.3f}")
+    except Exception as e:
+        return web.json_response({"ok": False, "error": f"WiiM: {e}"}, status=502)
+    if STATE["preset"] != preset["name"]:
+        event(f"preset: {preset['name']} (depuis l'interface)")
+    STATE.update(preset=preset["name"], wiim_delay=delay)
+    WAKE.set()
+    return web.json_response({"ok": True})
+
+
 async def api_eqlist(request):
     try:
         names = await asyncio.get_running_loop().run_in_executor(None, eq_list)
@@ -559,6 +578,7 @@ async def main():
         web.post("/api/balance", api_balance),
         web.get("/api/presets.txt", api_presets_txt),
         web.get("/api/eqlist", api_eqlist),
+        web.post("/api/activate", api_activate),
         web.post("/api/point/delete", api_point_delete),
         web.post("/api/resync", api_resync),
         web.get("/api/scan", api_scan),
