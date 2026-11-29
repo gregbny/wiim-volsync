@@ -101,7 +101,8 @@ STATE = {
 }
 EVENTS = collections.deque(maxlen=40)
 WAKE = None  # asyncio.Event, created inside the running loop
-SYNC = {"last_key": None, "last_sent": None, "rev": 0, "balance_key": None, "eq_key": None}
+SYNC = {"last_key": None, "last_sent": None, "rev": 0, "balance_key": None, "eq_key": None,
+        "gen": 0}  # bumped after each write to the WiiM: a read started before it is stale
 PEQ_URI = "http://moddevices.com/plugins/caps/EqNp"
 
 
@@ -190,7 +191,11 @@ async def wiim_poller():
     tick = 0
     while True:
         try:
+            gen = SYNC["gen"]
             delay, status, balance = await loop.run_in_executor(None, read_wiim)
+            if SYNC["gen"] != gen:  # we wrote to the WiiM meanwhile: read again
+                await asyncio.sleep(0.3)
+                continue
             if tick % 5 == 0:  # the EQ needs 2 extra calls: every 10 s is enough
                 try:
                     STATE["wiim_eq"] = await loop.run_in_executor(None, read_eq)
@@ -335,6 +340,7 @@ async def sync_worker():
         if not dry:
             try:
                 await loop.run_in_executor(None, wiim, f"setPlayerCmd:vol:{target}")
+                SYNC["gen"] += 1
                 SYNC["last_sent"] = target
                 STATE.update(wiim_volume=target, override=False, last_push=time.time())
             except Exception as e:
@@ -362,6 +368,7 @@ async def apply_balance(loop):
     if not dry:
         try:
             await loop.run_in_executor(None, wiim, f"setChannelBalance:{bal:.2f}")
+            SYNC["gen"] += 1
             STATE["wiim_balance"] = bal
         except Exception as e:
             event(f"échec de l'envoi de la balance: {e}")
@@ -391,6 +398,7 @@ async def apply_eq(loop):
     if not dry:
         try:
             await loop.run_in_executor(None, load_eq, name)
+            SYNC["gen"] += 1
             STATE["wiim_eq"] = name
         except Exception as e:
             event(f"échec du chargement de l'EQ: {e}")
@@ -489,6 +497,7 @@ async def api_activate(request):
         await asyncio.get_running_loop().run_in_executor(None, wiim, f"SetSyncPlayExtraDelay:{delay:.3f}")
     except Exception as e:
         return web.json_response({"ok": False, "error": f"WiiM: {e}"}, status=502)
+    SYNC["gen"] += 1
     if STATE["preset"] != preset["name"]:
         event(f"preset: {preset['name']} (depuis l'interface)")
     STATE.update(preset=preset["name"], wiim_delay=delay)

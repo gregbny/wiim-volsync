@@ -45,17 +45,7 @@
           "timeout": 5000
         },
         {
-          "characteristic": "isConfigured",
-          "interval": 60,
-          "timeout": 5000
-        },
-        {
           "characteristic": "currentVisibilityState",
-          "interval": 60,
-          "timeout": 5000
-        },
-        {
-          "characteristic": "targetVisibilityState",
           "interval": 60,
           "timeout": 5000
         }
@@ -79,17 +69,7 @@
           "timeout": 5000
         },
         {
-          "characteristic": "isConfigured",
-          "interval": 60,
-          "timeout": 5000
-        },
-        {
           "characteristic": "currentVisibilityState",
-          "interval": 60,
-          "timeout": 5000
-        },
-        {
-          "characteristic": "targetVisibilityState",
           "interval": 60,
           "timeout": 5000
         }
@@ -113,17 +93,7 @@
           "timeout": 5000
         },
         {
-          "characteristic": "isConfigured",
-          "interval": 60,
-          "timeout": 5000
-        },
-        {
           "characteristic": "currentVisibilityState",
-          "interval": 60,
-          "timeout": 5000
-        },
-        {
-          "characteristic": "targetVisibilityState",
           "interval": 60,
           "timeout": 5000
         }
@@ -136,7 +106,7 @@
       "configuredName": "Position 4",
       "identifier": 4,
       "inputSourceType": "HDMI",
-      "isConfigured": "NOT_CONFIGURED",
+      "isConfigured": "CONFIGURED",
       "currentVisibilityState": "HIDDEN",
       "targetVisibilityState": "HIDDEN",
       "state_cmd": "sh /homebridge/wiim-sync.sh",
@@ -147,17 +117,7 @@
           "timeout": 5000
         },
         {
-          "characteristic": "isConfigured",
-          "interval": 60,
-          "timeout": 5000
-        },
-        {
           "characteristic": "currentVisibilityState",
-          "interval": 60,
-          "timeout": 5000
-        },
-        {
-          "characteristic": "targetVisibilityState",
           "interval": 60,
           "timeout": 5000
         }
@@ -170,7 +130,7 @@
       "configuredName": "Position 5",
       "identifier": 5,
       "inputSourceType": "HDMI",
-      "isConfigured": "NOT_CONFIGURED",
+      "isConfigured": "CONFIGURED",
       "currentVisibilityState": "HIDDEN",
       "targetVisibilityState": "HIDDEN",
       "state_cmd": "sh /homebridge/wiim-sync.sh",
@@ -181,17 +141,7 @@
           "timeout": 5000
         },
         {
-          "characteristic": "isConfigured",
-          "interval": 60,
-          "timeout": 5000
-        },
-        {
           "characteristic": "currentVisibilityState",
-          "interval": 60,
-          "timeout": 5000
-        },
-        {
-          "characteristic": "targetVisibilityState",
           "interval": 60,
           "timeout": 5000
         }
@@ -204,7 +154,7 @@
       "configuredName": "Position 6",
       "identifier": 6,
       "inputSourceType": "HDMI",
-      "isConfigured": "NOT_CONFIGURED",
+      "isConfigured": "CONFIGURED",
       "currentVisibilityState": "HIDDEN",
       "targetVisibilityState": "HIDDEN",
       "state_cmd": "sh /homebridge/wiim-sync.sh",
@@ -215,17 +165,7 @@
           "timeout": 5000
         },
         {
-          "characteristic": "isConfigured",
-          "interval": 60,
-          "timeout": 5000
-        },
-        {
           "characteristic": "currentVisibilityState",
-          "interval": 60,
-          "timeout": 5000
-        },
-        {
-          "characteristic": "targetVisibilityState",
           "interval": 60,
           "timeout": 5000
         }

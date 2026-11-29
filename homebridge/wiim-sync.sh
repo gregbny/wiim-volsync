@@ -60,7 +60,7 @@ case "$ACTION" in
       name=$(field "$input" 4)
       case "$CHAR" in
         ConfiguredName|Name) echo "${name:-Position $input}" ;;
-        IsConfigured)        [ -n "$name" ] && echo 1 || echo 0 ;;
+        IsConfigured)        echo 1 ;;
         CurrentVisibilityState|TargetVisibilityState) [ -n "$name" ] && echo 0 || echo 1 ;;
         Identifier)          echo "$input" ;;
         *)                   echo 0 ;;
@@ -75,7 +75,7 @@ case "$ACTION" in
     fi
     ;;
   Set)
-    [ -n "$input" ] && exit 0   # input renames from the Home app are ignored: rename in the app
+    [ -n "$input" ] && exit 0   # renames / visibility from the Home app: nothing to do (rename in the app)
     case "$CHAR" in
       Active)
         { [ "$VALUE" = "0" ] || [ "$VALUE" = "false" ]; } && apply "$(presets | sed -n 's/^default //p')"
