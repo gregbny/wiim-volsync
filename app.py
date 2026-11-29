@@ -1,7 +1,10 @@
 """WiiM volume follows a HomePod, with a per-preset correction curve, plus a small web UI.
 
 - The active preset (Table / Salon / Film...) is read from the WiiM's SyncPlayExtraDelay,
-  the value the Homebridge "Sync WiiM" TV sets.
+  the value the Homebridge "Sync WiiM" TV sets. The TV script reads the presets from this
+  app (/api/presets.txt), so delays are defined here only.
+- A preset can also hold a WiiM balance and PEQ profile, applied when that preset becomes
+  active. A manual change on the WiiM stays until the next preset change.
 - WiiM volume = curve(HomePod volume). A preset's curve is its calibration points
   (HomePod -> WiiM, linear in between); with no points, it is HomePod x (1 + percent/100).
 - The HomePod is the master: the WiiM is pushed only when the HomePod volume or the
@@ -17,6 +20,7 @@ import logging
 import os
 import ssl
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -35,12 +39,14 @@ DEFAULT_CONF = {
     "sync_enabled": True,
     "only_when_airplay": True,
     "dry_run": False,
+    "default_preset": "Salon",   # what turning the HomeKit TV off goes back to
     "presets": [
-        {"name": "Table", "delay": -1.11, "percent": 10, "points": []},
-        {"name": "Salon", "delay": -0.87, "percent": 0, "points": []},
-        {"name": "Film", "delay": -0.75, "percent": -10, "points": []},
+        {"name": "Table", "eq": None, "delay": -1.11, "balance": None, "percent": 10, "points": []},
+        {"name": "Salon", "eq": None, "delay": -0.87, "balance": None, "percent": 0, "points": []},
+        {"name": "Film", "eq": None, "delay": -0.75, "balance": None, "percent": -10, "points": []},
     ],
 }
+MAX_PRESETS = 6  # inputs declared on the HomeKit TV
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
 log = logging.getLogger("volsync")
@@ -59,7 +65,11 @@ def load_conf():
         conf = json.loads(CONF_FILE.read_text())
         if "homepod_host" in conf and "homepod" not in conf:  # older config files
             conf["homepod"] = conf.pop("homepod_host")
-        return {**DEFAULT_CONF, **conf}
+        conf = {**DEFAULT_CONF, **conf}
+        for p in conf["presets"]:
+            p.setdefault("balance", None)
+            p.setdefault("eq", None)
+        return conf
     return json.loads(json.dumps(DEFAULT_CONF))
 
 
@@ -80,6 +90,8 @@ STATE = {
     "homepod_volume": None,   # None until the HomePod reports a change
     "wiim_volume": None,
     "wiim_delay": None,
+    "wiim_balance": None,
+    "wiim_eq": None,          # name of the active PEQ profile, "" if PEQ is off
     "wiim_airplay": False,
     "wiim_reachable": False,
     "preset": None,
@@ -89,7 +101,8 @@ STATE = {
 }
 EVENTS = collections.deque(maxlen=40)
 WAKE = None  # asyncio.Event, created inside the running loop
-SYNC = {"last_key": None, "last_sent": None, "rev": 0}
+SYNC = {"last_key": None, "last_sent": None, "rev": 0, "balance_key": None, "eq_key": None}
+PEQ_URI = "http://moddevices.com/plugins/caps/EqNp"
 
 
 def event(msg):
@@ -137,17 +150,53 @@ def wiim(command):
         return r.read().decode()
 
 
+def wiim_json(command, payload):
+    return json.loads(wiim(command + ":" + urllib.parse.quote(
+        json.dumps(payload, separators=(",", ":")), safe="")))
+
+
+def eq_source():
+    return json.loads(wiim("EQGetBand")).get("source_name") or "wifi"
+
+
+def read_eq():
+    """Name of the PEQ profile on the current source, "" if PEQ is off."""
+    state = wiim_json("EQGetLV2SourceBandEx", {"source_name": eq_source(), "pluginURI": PEQ_URI})
+    return state.get("Name", "") if str(state.get("EQStat", "")).lower() == "on" else ""
+
+
+def load_eq(name):
+    r = wiim_json("EQv2SourceLoad", {"source_name": eq_source(), "pluginURI": PEQ_URI, "Name": name})
+    if r.get("Name") != name:
+        raise RuntimeError(f"profil {name} refusé: {r}")
+
+
+def eq_list():
+    return json.loads(wiim("EQv2GetList:" + urllib.parse.quote(PEQ_URI, safe=""))).get("custom", [])
+
+
 def read_wiim():
     delay = json.loads(wiim("GetSyncPlayExtraDelay"))["SyncPlayExtraDelay"]
     status = json.loads(wiim("getPlayerStatus"))
-    return float(delay), status
+    try:
+        balance = float(wiim("getChannelBalance"))
+    except Exception:
+        balance = None
+    return float(delay), status, balance
 
 
 async def wiim_poller():
     loop = asyncio.get_running_loop()
+    tick = 0
     while True:
         try:
-            delay, status = await loop.run_in_executor(None, read_wiim)
+            delay, status, balance = await loop.run_in_executor(None, read_wiim)
+            if tick % 5 == 0:  # the EQ needs 2 extra calls: every 10 s is enough
+                try:
+                    STATE["wiim_eq"] = await loop.run_in_executor(None, read_eq)
+                except Exception:
+                    STATE["wiim_eq"] = None
+            tick += 1
             vol = int(status.get("vol", 0))
             preset = find_preset(delay=delay)
             name = preset["name"] if preset else None
@@ -161,7 +210,7 @@ async def wiim_poller():
             if SYNC["last_sent"] is not None and vol != SYNC["last_sent"] and not STATE["override"]:
                 STATE["override"] = True
                 event(f"WiiM réglée à la main: {vol} (gardé jusqu'au prochain changement du HomePod)")
-            STATE.update(wiim_delay=delay, wiim_volume=vol, wiim_airplay=airplay,
+            STATE.update(wiim_delay=delay, wiim_volume=vol, wiim_balance=balance, wiim_airplay=airplay,
                          preset=name, wiim_reachable=True)
         except Exception as e:
             if STATE["wiim_reachable"]:
@@ -261,6 +310,8 @@ async def sync_worker():
         except asyncio.TimeoutError:
             pass
         WAKE.clear()
+        await apply_balance(loop)
+        await apply_eq(loop)
         hp, preset = STATE["homepod_volume"], find_preset(name=STATE["preset"])
         if hp is None or preset is None:
             STATE["target"] = None
@@ -291,6 +342,61 @@ async def sync_worker():
                 SYNC["last_key"] = None
 
 
+async def apply_balance(loop):
+    """Set the active preset's balance once, when the preset (or its balance) changes.
+    A manual balance change on the WiiM stays until then."""
+    preset = find_preset(name=STATE["preset"])
+    if preset is None or preset.get("balance") is None:
+        SYNC["balance_key"] = None
+        return
+    bal = float(preset["balance"])
+    key = (preset["name"], bal)
+    if key == SYNC["balance_key"] or not CONF["sync_enabled"]:
+        return
+    SYNC["balance_key"] = key
+    current = STATE["wiim_balance"]
+    if current is not None and abs(current - bal) < 0.005:
+        return
+    dry = CONF["dry_run"]
+    event(f"{preset['name']} → balance WiiM {bal:+.2f}" + (" [simulation]" if dry else ""))
+    if not dry:
+        try:
+            await loop.run_in_executor(None, wiim, f"setChannelBalance:{bal:.2f}")
+            STATE["wiim_balance"] = bal
+        except Exception as e:
+            event(f"échec de l'envoi de la balance: {e}")
+            SYNC["balance_key"] = None
+
+
+async def apply_eq(loop):
+    """Load the active preset's PEQ profile once, when the preset (or its profile) changes."""
+    preset = find_preset(name=STATE["preset"])
+    if preset is None or not preset.get("eq"):
+        SYNC["eq_key"] = None
+        return
+    name = preset["eq"]
+    key = (preset["name"], name)
+    if key == SYNC["eq_key"] or not CONF["sync_enabled"]:
+        return
+    SYNC["eq_key"] = key
+    try:
+        current = await loop.run_in_executor(None, read_eq)
+    except Exception:
+        current = None
+    if current == name:
+        STATE["wiim_eq"] = name
+        return
+    dry = CONF["dry_run"]
+    event(f"{preset['name']} → EQ WiiM « {name} »" + (" [simulation]" if dry else ""))
+    if not dry:
+        try:
+            await loop.run_in_executor(None, load_eq, name)
+            STATE["wiim_eq"] = name
+        except Exception as e:
+            event(f"échec du chargement de l'EQ: {e}")
+            SYNC["eq_key"] = None
+
+
 # ---------------------------------------------------------------- web
 
 async def index(request):
@@ -299,7 +405,7 @@ async def index(request):
 
 async def api_state(request):
     presets = [{**p, "curve": [curve(p, h) for h in range(0, 101, 5)]} for p in CONF["presets"]]
-    return web.json_response({"state": STATE, "conf": {**CONF, "presets": presets},
+    return web.json_response({"state": STATE, "conf": {**CONF, "presets": presets, "max_presets": MAX_PRESETS},
                               "events": list(EVENTS)})
 
 
@@ -312,17 +418,83 @@ async def api_config(request):
         if key in body:
             CONF[key] = bool(body[key])
     if "presets" in body:
-        CONF["presets"] = [{
-            "name": str(p["name"]).strip(),
-            "delay": float(p["delay"]),
-            "percent": float(p.get("percent", 0)),
-            "points": [[float(h), float(w)] for h, w in p.get("points", [])],
-        } for p in body["presets"]]
+        presets = []
+        for p in body["presets"]:
+            bal = p.get("balance")
+            presets.append({
+                "name": str(p["name"]).replace("|", " ").strip(),
+                "delay": round(float(p["delay"]), 3),
+                "balance": None if bal in (None, "") else max(-1.0, min(1.0, round(float(bal), 2))),
+                "eq": str(p.get("eq") or "").strip() or None,
+                "percent": float(p.get("percent", 0)),
+                "points": [[float(h), float(w)] for h, w in p.get("points", [])],
+            })
+        error = check_presets(presets)
+        if error:
+            return web.json_response({"ok": False, "error": error}, status=400)
+        CONF["presets"] = presets
+    if "default_preset" in body:
+        CONF["default_preset"] = str(body["default_preset"])
+    if not find_preset(name=CONF.get("default_preset")):
+        CONF["default_preset"] = CONF["presets"][0]["name"]
     save_conf()
     SYNC["rev"] += 1
     WAKE.set()
     event("réglages enregistrés")
     return web.json_response({"ok": True})
+
+
+def check_presets(presets):
+    if not 1 <= len(presets) <= MAX_PRESETS:
+        return f"entre 1 et {MAX_PRESETS} presets (entrées de la TV HomeKit)"
+    names = [p["name"] for p in presets]
+    if any(not n for n in names) or len(set(n.casefold() for n in names)) != len(names):
+        return "chaque preset doit avoir un nom, différent des autres"
+    delays = sorted(p["delay"] for p in presets)
+    if any(b - a < 0.001 for a, b in zip(delays, delays[1:])):
+        return "deux presets ont le même délai: l'app ne pourrait pas les distinguer"
+    return None
+
+
+async def api_balance(request):
+    """Save the WiiM's current balance and PEQ profile in the active preset."""
+    preset = find_preset(name=STATE["preset"])
+    bal = STATE["wiim_balance"]
+    if preset is None or bal is None:
+        return web.json_response({"ok": False, "error": "preset ou balance WiiM inconnu"}, status=400)
+    try:
+        STATE["wiim_eq"] = await asyncio.get_running_loop().run_in_executor(None, read_eq)
+    except Exception:
+        pass
+    preset["balance"] = round(bal, 2)
+    if STATE["wiim_eq"]:
+        preset["eq"] = STATE["wiim_eq"]
+        SYNC["eq_key"] = (preset["name"], preset["eq"])
+    save_conf()
+    SYNC["balance_key"] = (preset["name"], preset["balance"])  # already on the WiiM
+    eq = f", EQ « {preset['eq']} »" if STATE["wiim_eq"] else ""
+    event(f"enregistré pour {preset['name']}: balance {bal:+.2f}{eq}")
+    return web.json_response({"ok": True})
+
+
+async def api_eqlist(request):
+    try:
+        names = await asyncio.get_running_loop().run_in_executor(None, eq_list)
+    except Exception as e:
+        return web.json_response({"ok": False, "error": f"liste des EQ illisible: {e}"}, status=502)
+    return web.json_response(names)
+
+
+async def api_presets_txt(request):
+    """For the Homebridge TV script: 'default <n>' then '<n>|<delay>|<balance>|<name>' (n from 1)."""
+    lines = []
+    for i, p in enumerate(CONF["presets"], 1):
+        if p["name"] == CONF.get("default_preset"):
+            lines.append(f"default {i}")
+    for i, p in enumerate(CONF["presets"], 1):
+        bal = "" if p.get("balance") is None else f"{float(p['balance']):.2f}"
+        lines.append(f"{i}|{float(p['delay']):.3f}|{bal}|{p['name']}")
+    return web.Response(text="\n".join(lines) + "\n", content_type="text/plain", charset="utf-8")
 
 
 async def api_point(request):
@@ -360,6 +532,8 @@ async def api_point_delete(request):
 
 async def api_resync(request):
     SYNC["last_key"] = None
+    SYNC["balance_key"] = None
+    SYNC["eq_key"] = None
     STATE["override"] = False
     WAKE.set()
     event("resynchronisation demandée")
@@ -382,6 +556,9 @@ async def main():
         web.get("/api/state", api_state),
         web.post("/api/config", api_config),
         web.post("/api/point", api_point),
+        web.post("/api/balance", api_balance),
+        web.get("/api/presets.txt", api_presets_txt),
+        web.get("/api/eqlist", api_eqlist),
         web.post("/api/point/delete", api_point_delete),
         web.post("/api/resync", api_resync),
         web.get("/api/scan", api_scan),

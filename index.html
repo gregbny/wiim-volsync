@@ -62,6 +62,10 @@
         <button class="primary" id="savePoint">Enregistrer ce point</button>
         <button id="resync">Resynchroniser</button>
       </div>
+      <div class="row" style="justify-content:center;margin-top:8px">
+        <span class="muted" id="balanceInfo"></span>
+        <button id="saveBalance">Enregistrer la balance</button>
+      </div>
       <p class="muted" style="text-align:center;margin:10px 0 0">Calibrer : règle le HomePod, ajuste la WiiM à l'oreille,
         puis « Enregistrer ce point » pour le preset actif.</p>
     </section>
@@ -76,13 +80,15 @@
   <section class="card" style="margin-top:16px">
     <h2>Presets</h2>
     <table>
-      <thead><tr><th>Nom</th><th>Délai</th><th>Correction %</th><th>Points de calibration (HomePod → WiiM)</th></tr></thead>
+      <thead><tr><th title="Preset remis quand on éteint la TV HomeKit">Défaut</th><th>Nom</th><th>Délai</th><th>Balance</th><th>EQ (PEQ)</th><th>Correction %</th><th>Points de calibration (HomePod → WiiM)</th><th></th></tr></thead>
       <tbody id="presets"></tbody>
     </table>
     <div class="row" style="margin-top:10px">
       <button class="primary" id="savePresets">Enregistrer les presets</button>
-      <span class="muted">Sans point, WiiM = HomePod × (1 + correction). Avec des points, la courbe passe par eux.
-        Le délai doit correspondre à celui de wiim-sync.sh.</span>
+      <button id="addPreset">+ Ajouter un preset</button>
+      <span class="muted">Le délai est celui que la TV HomeKit applique (l'ordre = ses entrées).
+        Balance de -1 (gauche) à 1 (droite). Balance vide ou EQ « – » = ne pas y toucher.
+        Sans point, WiiM = HomePod × (1 + correction). Avec des points, la courbe passe par eux.</span>
     </div>
   </section>
 
@@ -107,8 +113,10 @@
 
 <script>
 const $ = id => document.getElementById(id);
-const COLORS = ['var(--c0)', 'var(--c1)', 'var(--c2)', 'var(--c3)'];
-let data = null, presetsDirty = false, settingsDirty = false;
+const COLORS = ['var(--c0)', 'var(--c1)', 'var(--c2)', 'var(--c3)', '#c94f7c', '#7a8b2f'];
+let draftDefault = null, eqNames = [];
+let data = null, presetsDirty = false, settingsDirty = false, draft = null;
+const esc = v => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
 async function api(path, body) {
   const r = await fetch(path, body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
@@ -132,24 +140,50 @@ function render() {
   if (!c.sync_enabled) b.push('<span class="badge warn">Synchro en pause</span>');
   if (c.dry_run) b.push('<span class="badge warn">Simulation</span>');
   $('badges').innerHTML = b.join('');
+  const ap = c.presets.find(p => p.name === s.preset);
+  const fmt = v => (v > 0 ? '+' : '') + v.toFixed(2);
+  $('balanceInfo').textContent = (s.wiim_balance == null ? 'Balance WiiM inconnue' : `Balance WiiM ${fmt(s.wiim_balance)}`)
+    + (s.wiim_eq == null ? '' : ` · EQ ${s.wiim_eq ? '« ' + s.wiim_eq + ' »' : 'désactivé'}`);
+  $('saveBalance').disabled = !(ap && s.wiim_balance != null);
+  $('saveBalance').textContent = ap ? `Enregistrer balance + EQ pour ${ap.name}` : 'Enregistrer balance + EQ';
+  if (ap && ap.eq && s.wiim_eq != null && s.wiim_eq !== ap.eq) b.push('<span class="badge warn">EQ manuel</span>');
+  if (ap && ap.balance != null && s.wiim_balance != null && Math.abs(ap.balance - s.wiim_balance) > 0.005)
+    b.push('<span class="badge warn">Balance manuelle</span>');
+  $('badges').innerHTML = b.join('');
   $('savePoint').disabled = !(s.preset && s.homepod_volume != null && s.wiim_volume != null);
   $('savePoint').textContent = s.preset ? `Enregistrer ce point pour ${s.preset}` : 'Enregistrer ce point';
   $('events').innerHTML = data.events.map(e => `<li>${e.replace(/</g,'&lt;')}</li>`).join('');
-  if (!presetsDirty) renderPresets();
+  if (!presetsDirty) { draft = data.conf.presets.map(p => ({...p, points: p.points.slice()})); draftDefault = data.conf.default_preset; renderPresets(); }
   if (!settingsDirty) renderSettings();
   renderChart();
 }
 
 function renderPresets() {
-  $('presets').innerHTML = data.conf.presets.map((p, i) => `
+  $('presets').innerHTML = draft.map((p, i) => `
     <tr data-i="${i}">
-      <td><span class="dot" style="background:${COLORS[i % 4]}"></span><input type="text" data-k="name" value="${p.name}" style="width:110px"></td>
+      <td><input type="radio" name="def" data-k="default" ${p.name === draftDefault ? 'checked' : ''}></td>
+      <td><span class="dot" style="background:${COLORS[i % COLORS.length]}"></span><input type="text" data-k="name" value="${esc(p.name)}" style="width:110px"></td>
       <td><input type="number" step="0.01" data-k="delay" value="${p.delay}"></td>
+      <td><input type="number" step="0.01" min="-1" max="1" data-k="balance" value="${p.balance == null ? '' : p.balance}" placeholder="–"></td>
+      <td><select data-k="eq">${['', ...new Set([...eqNames, ...(p.eq ? [p.eq] : [])])].map(n =>
+          `<option value="${esc(n)}" ${n === (p.eq || '') ? 'selected' : ''}>${n ? esc(n) : '–'}</option>`).join('')}</select></td>
       <td><input type="number" step="1" data-k="percent" value="${p.percent}"></td>
       <td><div class="pts">${p.points.length ? p.points.map((pt, j) =>
-          `<span class="pt">${Math.round(pt[0])} → ${Math.round(pt[1])}<b data-p="${p.name}" data-j="${j}" title="Supprimer">×</b></span>`).join('')
+          `<span class="pt">${Math.round(pt[0])} → ${Math.round(pt[1])}<b data-i="${i}" data-j="${j}" title="Supprimer">×</b></span>`).join('')
           : '<span class="muted">aucun</span>'}</div></td>
+      <td><button data-del="${i}" title="Supprimer ce preset">×</button></td>
     </tr>`).join('');
+  $('addPreset').disabled = draft.length >= data.conf.max_presets;
+}
+
+function readDraft() {
+  $('presets').querySelectorAll('tr').forEach(tr => {
+    const p = draft[+tr.dataset.i], get = k => tr.querySelector(`[data-k=${k}]`);
+    p.name = get('name').value; p.delay = +get('delay').value; p.percent = +get('percent').value;
+    p.balance = get('balance').value === '' ? null : +get('balance').value;
+    p.eq = get('eq').value || null;
+    if (get('default').checked) draftDefault = p.name;
+  });
 }
 
 function renderSettings() {
@@ -170,7 +204,7 @@ function renderChart() {
   }
   g += `<line x1="${x(0)}" y1="${y(0)}" x2="${x(100)}" y2="${y(100)}" stroke="var(--line)" stroke-dasharray="3 3"/>`;
   data.conf.presets.forEach((p, i) => {
-    const col = COLORS[i % 4], active = p.name === data.state.preset;
+    const col = COLORS[i % COLORS.length], active = p.name === data.state.preset;
     const pts = p.curve.map((w, k) => `${x(k * 5)},${y(w)}`).join(' ');
     g += `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="${active ? 2.5 : 1.2}" opacity="${active ? 1 : .55}"/>`;
     p.points.forEach(pt => g += `<circle cx="${x(pt[0])}" cy="${y(pt[1])}" r="3.5" fill="${col}"/>`);
@@ -179,7 +213,7 @@ function renderChart() {
   if (s.homepod_volume != null && s.wiim_volume != null)
     g += `<circle cx="${x(s.homepod_volume)}" cy="${y(s.wiim_volume)}" r="5" fill="none" stroke="var(--fg)" stroke-width="1.5"/>`;
   $('chart').innerHTML = g;
-  $('legend').innerHTML = data.conf.presets.map((p, i) => `<span><span class="dot" style="background:${COLORS[i % 4]}"></span>${p.name}</span>`).join(' ')
+  $('legend').innerHTML = data.conf.presets.map((p, i) => `<span><span class="dot" style="background:${COLORS[i % COLORS.length]}"></span>${p.name}</span>`).join(' ')
     + ' <span class="muted">· x = HomePod, y = WiiM, ○ = maintenant</span>';
 }
 
@@ -187,20 +221,31 @@ async function refresh() {
   try { data = await (await fetch('/api/state')).json(); render(); } catch (e) {}
 }
 
-$('presets').addEventListener('input', () => presetsDirty = true);
-$('presets').addEventListener('click', async e => {
-  if (e.target.dataset.j === undefined) return;
-  await api('/api/point/delete', {preset: e.target.dataset.p, index: +e.target.dataset.j});
-  presetsDirty = false; refresh();
+$('presets').addEventListener('input', () => { presetsDirty = true; readDraft(); });
+$('presets').addEventListener('click', e => {
+  const t = e.target;
+  if (t.dataset.del !== undefined) {
+    if (draft.length <= 1) return;
+    readDraft(); draft.splice(+t.dataset.del, 1);
+  } else if (t.dataset.j !== undefined) {
+    readDraft(); draft[+t.dataset.i].points.splice(+t.dataset.j, 1);
+  } else return;
+  presetsDirty = true; renderPresets();
 });
-$('savePresets').onclick = async () => {
-  const presets = [...$('presets').querySelectorAll('tr')].map(tr => {
-    const p = data.conf.presets[+tr.dataset.i], get = k => tr.querySelector(`[data-k=${k}]`).value;
-    return {name: get('name'), delay: +get('delay'), percent: +get('percent'), points: p.points};
-  });
-  await api('/api/config', {presets});
-  presetsDirty = false; refresh();
+$('addPreset').onclick = () => {
+  readDraft();
+  const delays = draft.map(p => p.delay);
+  let d = Math.round((Math.min(...delays) - 0.1) * 100) / 100;
+  draft.push({name: 'Nouveau', delay: d, balance: null, eq: null, percent: 0, points: []});
+  presetsDirty = true; renderPresets();
 };
+$('savePresets').onclick = async () => {
+  readDraft();
+  const r = await api('/api/config', {presets: draft.map(({name, delay, balance, eq, percent, points}) => ({name, delay, balance, eq, percent, points})),
+                                      default_preset: draftDefault});
+  if (r.ok) { presetsDirty = false; refresh(); }
+};
+$('saveBalance').onclick = async () => { await api('/api/balance', {}); presetsDirty = false; refresh(); };
 for (const id of ['homepod', 'wiim_host', 'sync_enabled', 'only_when_airplay', 'dry_run'])
   $(id).addEventListener('input', () => settingsDirty = true);
 $('saveSettings').onclick = async () => {
@@ -220,6 +265,7 @@ $('scanResults').addEventListener('click', e => {
   $('homepod').value = e.target.dataset.a; settingsDirty = true;
 });
 
+fetch('/api/eqlist').then(r => r.json()).then(l => { if (Array.isArray(l)) { eqNames = l; if (!presetsDirty && draft) renderPresets(); } }).catch(() => {});
 refresh();
 setInterval(refresh, 1000);
 </script>

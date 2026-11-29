@@ -1,11 +1,16 @@
 # WiiM Volume Sync
 
 Une WiiM (Pro, Mini, Amp…) suit le volume d'un HomePod en AirPlay multiroom,
-avec une correction par preset de synchro (Table / Salon / Film), et une petite
-interface web pour la calibration.
+avec des presets de position (Table / Salon / Film…) qui regroupent délai de
+synchro, balance, EQ et correction de volume, et une petite interface web pour
+les régler et calibrer.
 
-- **Preset actif** : lu sur la WiiM (`SyncPlayExtraDelay`). Il est réglé par la TV
+- **Presets** : jusqu'à 6, créés et modifiés dans l'interface. Chacun a un délai
+  de synchro (`SyncPlayExtraDelay`), et en option une balance et un profil PEQ de la WiiM.
+- **Preset actif** : lu sur la WiiM, d'après son délai. Il est choisi par la TV
   « Sync WiiM » de Homebridge ([homebridge/](homebridge/)) ou par l'app WiiM.
+  Quand il change, l'app applique sa balance et son EQ ; un réglage manuel sur la
+  WiiM reste jusqu'au prochain changement de preset.
 - **Volume** : WiiM = courbe(volume HomePod). Sans point de calibration :
   HomePod × (1 + correction %). Avec des points, la courbe passe par eux
   (linéaire entre deux points, proportionnelle au-delà du dernier).
@@ -58,10 +63,13 @@ Bon à savoir : le volume du HomePod n'est connu qu'après son premier changemen
 ## Homebridge (presets dans HomeKit)
 
 [homebridge/](homebridge/) contient une TV [Cmd4](https://github.com/ztalbot2000/homebridge-cmd4)
-« Sync WiiM » avec 3 entrées qui règlent le délai de synchro :
+« Sync WiiM » dont les entrées sont les presets de l'app (6 au maximum) :
 
-- copier `wiim-sync.sh` dans le dossier de Homebridge (`/homebridge`) et y mettre l'IP de la WiiM ;
+- copier `wiim-sync.sh` dans le dossier de Homebridge (`/homebridge`) et y mettre
+  l'adresse de l'app et l'IP de la WiiM ;
 - ajouter `cmd4-accessory.json` dans la liste `accessories` de la plateforme Cmd4.
 
-Les délais des presets sont définis à deux endroits : en haut de `wiim-sync.sh`
-et dans l'interface. Ils doivent rester identiques.
+Le script lit les presets (noms, délais, balances) sur l'app : tout se règle dans
+l'interface. Il en garde une copie (`wiim-sync.cache`) pour fonctionner si l'app
+est arrêtée. L'ordre des presets dans l'interface est celui des entrées de la TV ;
+le preset « défaut » est celui remis quand on éteint la TV.
