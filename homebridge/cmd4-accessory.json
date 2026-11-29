@@ -1,0 +1,64 @@
+{
+  "type": "Television",
+  "displayName": "SyncWiiMTV",
+  "name": "SyncWiiMTV",
+  "configuredName": "Sync WiiM",
+  "manufacturer": "WiiM",
+  "model": "SyncPlayExtraDelay",
+  "serialNumber": "WIIM-SALON-SYNC-TV",
+  "publishExternally": true,
+  "category": "AUDIO_RECEIVER",
+  "active": "ACTIVE",
+  "activeIdentifier": 2,
+  "sleepDiscoveryMode": "ALWAYS_DISCOVERABLE",
+  "remoteKey": "SELECT",
+  "state_cmd": "sh /homebridge/wiim-sync.sh",
+  "polling": [
+    {
+      "characteristic": "active",
+      "interval": 10,
+      "timeout": 5000
+    },
+    {
+      "characteristic": "activeIdentifier",
+      "interval": 10,
+      "timeout": 5000
+    }
+  ],
+  "stateChangeResponseTime": 3,
+  "linkedTypes": [
+    {
+      "type": "InputSource",
+      "displayName": "Table",
+      "name": "Table",
+      "configuredName": "Table",
+      "identifier": 1,
+      "inputSourceType": "HDMI",
+      "isConfigured": "CONFIGURED",
+      "currentVisibilityState": "SHOWN",
+      "targetVisibilityState": "SHOWN"
+    },
+    {
+      "type": "InputSource",
+      "displayName": "Salon",
+      "name": "Salon",
+      "configuredName": "Salon",
+      "identifier": 2,
+      "inputSourceType": "HDMI",
+      "isConfigured": "CONFIGURED",
+      "currentVisibilityState": "SHOWN",
+      "targetVisibilityState": "SHOWN"
+    },
+    {
+      "type": "InputSource",
+      "displayName": "Film",
+      "name": "Film",
+      "configuredName": "Film",
+      "identifier": 3,
+      "inputSourceType": "HDMI",
+      "isConfigured": "CONFIGURED",
+      "currentVisibilityState": "SHOWN",
+      "targetVisibilityState": "SHOWN"
+    }
+  ]
+}

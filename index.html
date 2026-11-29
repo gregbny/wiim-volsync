@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WiiM Volume Sync</title>
+<style>
+  :root { --bg:#f6f6f4; --card:#fff; --fg:#1d1d1f; --mute:#6e6e73; --line:#e3e3e0; --accent:#2f6fdf;
+          --c0:#d9822b; --c1:#2f6fdf; --c2:#8e44ad; --c3:#2a9d8f; --warn:#c0392b; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161617; --card:#232325; --fg:#f2f2f2; --mute:#9a9aa0; --line:#38383b; --accent:#5b8ff0;
+            --c0:#f0a050; --c1:#5b8ff0; --c2:#b07cd0; --c3:#4cc2b3; --warn:#ff6b5b; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width:980px; margin:0 auto; padding:20px 16px 40px; }
+  h1 { font-size:20px; margin:0 0 16px; }
+  h2 { font-size:15px; margin:0 0 12px; color:var(--mute); font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+  .grid { display:grid; gap:16px; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  .live { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; text-align:center; margin-bottom:12px; }
+  .live .big { font-size:34px; font-weight:650; font-variant-numeric:tabular-nums; }
+  .live .lbl { color:var(--mute); font-size:13px; }
+  .badges { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; justify-content:center; }
+  .badge { font-size:12px; padding:3px 8px; border-radius:99px; border:1px solid var(--line); color:var(--mute); }
+  .badge.on { color:var(--accent); border-color:var(--accent); }
+  .badge.warn { color:var(--warn); border-color:var(--warn); }
+  button { font:inherit; padding:7px 12px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--fg); cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button:disabled { opacity:.45; cursor:default; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  input[type=text], input[type=number] { font:inherit; padding:6px 8px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--fg); width:100%; }
+  input[type=number] { width:80px; }
+  table { width:100%; border-collapse:collapse; }
+  td, th { padding:6px 4px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+  th { color:var(--mute); font-weight:500; font-size:13px; }
+  .pts { display:flex; flex-wrap:wrap; gap:4px; }
+  .pt { font-size:12px; padding:2px 6px; border-radius:6px; background:var(--bg); border:1px solid var(--line); white-space:nowrap; }
+  .pt b { cursor:pointer; color:var(--warn); margin-left:4px; font-weight:600; }
+  .muted { color:var(--mute); font-size:13px; }
+  .events { font:12px/1.5 ui-monospace, Menlo, monospace; color:var(--mute); max-height:220px; overflow:auto; margin:0; padding:0; list-style:none; }
+  label.sw { display:flex; gap:8px; align-items:center; margin:6px 0; }
+  svg text { fill:var(--mute); font-size:10px; }
+  .dot { width:10px; height:10px; border-radius:50%; display:inline-block; margin-right:4px; vertical-align:middle; }
+  .field { margin-bottom:10px; }
+  .field .muted { margin-bottom:4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>WiiM Volume Sync</h1>
+  <div class="grid">
+    <section class="card">
+      <h2>En direct</h2>
+      <div class="live">
+        <div><div class="big" id="hp">–</div><div class="lbl" id="hpName">HomePod</div></div>
+        <div><div class="big" id="target">–</div><div class="lbl">Cible WiiM</div></div>
+        <div><div class="big" id="wv">–</div><div class="lbl">WiiM</div></div>
+      </div>
+      <div class="badges" id="badges"></div>
+      <div class="row" style="justify-content:center">
+        <button class="primary" id="savePoint">Enregistrer ce point</button>
+        <button id="resync">Resynchroniser</button>
+      </div>
+      <p class="muted" style="text-align:center;margin:10px 0 0">Calibrer : règle le HomePod, ajuste la WiiM à l'oreille,
+        puis « Enregistrer ce point » pour le preset actif.</p>
+    </section>
+
+    <section class="card">
+      <h2>Courbes</h2>
+      <svg id="chart" viewBox="0 0 320 240" width="100%"></svg>
+      <div class="row muted" id="legend" style="justify-content:center"></div>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top:16px">
+    <h2>Presets</h2>
+    <table>
+      <thead><tr><th>Nom</th><th>Délai</th><th>Correction %</th><th>Points de calibration (HomePod → WiiM)</th></tr></thead>
+      <tbody id="presets"></tbody>
+    </table>
+    <div class="row" style="margin-top:10px">
+      <button class="primary" id="savePresets">Enregistrer les presets</button>
+      <span class="muted">Sans point, WiiM = HomePod × (1 + correction). Avec des points, la courbe passe par eux.
+        Le délai doit correspondre à celui de wiim-sync.sh.</span>
+    </div>
+  </section>
+
+  <div class="grid" style="margin-top:16px">
+    <section class="card">
+      <h2>Réglages</h2>
+      <div class="field"><div class="muted">HomePod suivi</div>
+        <div class="row"><input type="text" id="homepod" placeholder="Nom (ex. Cuisine) ou IP" style="flex:1"><button id="scan">Chercher</button></div>
+        <div id="scanResults" class="row" style="margin-top:6px"></div></div>
+      <div class="field"><div class="muted">WiiM</div><input type="text" id="wiim_host" placeholder="IP de la WiiM"></div>
+      <label class="sw"><input type="checkbox" id="sync_enabled"> Synchro active</label>
+      <label class="sw"><input type="checkbox" id="only_when_airplay"> Seulement quand la WiiM joue en AirPlay</label>
+      <label class="sw"><input type="checkbox" id="dry_run"> Simulation (ne change pas le volume)</label>
+      <button class="primary" id="saveSettings">Enregistrer les réglages</button>
+    </section>
+    <section class="card">
+      <h2>Journal</h2>
+      <ul class="events" id="events"></ul>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const COLORS = ['var(--c0)', 'var(--c1)', 'var(--c2)', 'var(--c3)'];
+let data = null, presetsDirty = false, settingsDirty = false;
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  const j = await r.json();
+  if (!r.ok) alert(j.error || 'Erreur');
+  return j;
+}
+
+function render() {
+  const s = data.state, c = data.conf;
+  $('hp').textContent = s.homepod_volume == null ? '?' : Math.round(s.homepod_volume);
+  $('hpName').textContent = (s.homepod_name || 'HomePod') + (s.homepod_volume == null && s.homepod_connected ? ' · bouge son volume' : '');
+  $('target').textContent = s.target == null ? '–' : s.target;
+  $('wv').textContent = s.wiim_volume == null ? '–' : s.wiim_volume;
+  const b = [];
+  b.push(`<span class="badge ${s.preset ? 'on' : 'warn'}">Preset : ${s.preset || 'aucun'}</span>`);
+  b.push(`<span class="badge ${s.wiim_airplay ? 'on' : ''}">${s.wiim_airplay ? 'AirPlay en lecture' : 'Pas en AirPlay'}</span>`);
+  if (!s.homepod_connected) b.push('<span class="badge warn">HomePod déconnecté</span>');
+  if (!s.wiim_reachable) b.push('<span class="badge warn">WiiM injoignable</span>');
+  if (s.override) b.push('<span class="badge warn">Réglage manuel WiiM</span>');
+  if (!c.sync_enabled) b.push('<span class="badge warn">Synchro en pause</span>');
+  if (c.dry_run) b.push('<span class="badge warn">Simulation</span>');
+  $('badges').innerHTML = b.join('');
+  $('savePoint').disabled = !(s.preset && s.homepod_volume != null && s.wiim_volume != null);
+  $('savePoint').textContent = s.preset ? `Enregistrer ce point pour ${s.preset}` : 'Enregistrer ce point';
+  $('events').innerHTML = data.events.map(e => `<li>${e.replace(/</g,'&lt;')}</li>`).join('');
+  if (!presetsDirty) renderPresets();
+  if (!settingsDirty) renderSettings();
+  renderChart();
+}
+
+function renderPresets() {
+  $('presets').innerHTML = data.conf.presets.map((p, i) => `
+    <tr data-i="${i}">
+      <td><span class="dot" style="background:${COLORS[i % 4]}"></span><input type="text" data-k="name" value="${p.name}" style="width:110px"></td>
+      <td><input type="number" step="0.01" data-k="delay" value="${p.delay}"></td>
+      <td><input type="number" step="1" data-k="percent" value="${p.percent}"></td>
+      <td><div class="pts">${p.points.length ? p.points.map((pt, j) =>
+          `<span class="pt">${Math.round(pt[0])} → ${Math.round(pt[1])}<b data-p="${p.name}" data-j="${j}" title="Supprimer">×</b></span>`).join('')
+          : '<span class="muted">aucun</span>'}</div></td>
+    </tr>`).join('');
+}
+
+function renderSettings() {
+  const c = data.conf;
+  $('homepod').value = c.homepod;
+  $('wiim_host').value = c.wiim_host;
+  for (const k of ['sync_enabled', 'only_when_airplay', 'dry_run']) $(k).checked = c[k];
+}
+
+function renderChart() {
+  const W = 320, H = 240, L = 30, B = 24, T = 8, R = 8;
+  const x = v => L + v / 100 * (W - L - R), y = v => H - B - v / 100 * (H - B - T);
+  let g = '';
+  for (let v = 0; v <= 100; v += 25) {
+    g += `<line x1="${x(v)}" y1="${y(0)}" x2="${x(v)}" y2="${y(100)}" stroke="var(--line)"/>`;
+    g += `<line x1="${x(0)}" y1="${y(v)}" x2="${x(100)}" y2="${y(v)}" stroke="var(--line)"/>`;
+    g += `<text x="${x(v)}" y="${H - 8}" text-anchor="middle">${v}</text><text x="${L - 6}" y="${y(v) + 3}" text-anchor="end">${v}</text>`;
+  }
+  g += `<line x1="${x(0)}" y1="${y(0)}" x2="${x(100)}" y2="${y(100)}" stroke="var(--line)" stroke-dasharray="3 3"/>`;
+  data.conf.presets.forEach((p, i) => {
+    const col = COLORS[i % 4], active = p.name === data.state.preset;
+    const pts = p.curve.map((w, k) => `${x(k * 5)},${y(w)}`).join(' ');
+    g += `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="${active ? 2.5 : 1.2}" opacity="${active ? 1 : .55}"/>`;
+    p.points.forEach(pt => g += `<circle cx="${x(pt[0])}" cy="${y(pt[1])}" r="3.5" fill="${col}"/>`);
+  });
+  const s = data.state;
+  if (s.homepod_volume != null && s.wiim_volume != null)
+    g += `<circle cx="${x(s.homepod_volume)}" cy="${y(s.wiim_volume)}" r="5" fill="none" stroke="var(--fg)" stroke-width="1.5"/>`;
+  $('chart').innerHTML = g;
+  $('legend').innerHTML = data.conf.presets.map((p, i) => `<span><span class="dot" style="background:${COLORS[i % 4]}"></span>${p.name}</span>`).join(' ')
+    + ' <span class="muted">· x = HomePod, y = WiiM, ○ = maintenant</span>';
+}
+
+async function refresh() {
+  try { data = await (await fetch('/api/state')).json(); render(); } catch (e) {}
+}
+
+$('presets').addEventListener('input', () => presetsDirty = true);
+$('presets').addEventListener('click', async e => {
+  if (e.target.dataset.j === undefined) return;
+  await api('/api/point/delete', {preset: e.target.dataset.p, index: +e.target.dataset.j});
+  presetsDirty = false; refresh();
+});
+$('savePresets').onclick = async () => {
+  const presets = [...$('presets').querySelectorAll('tr')].map(tr => {
+    const p = data.conf.presets[+tr.dataset.i], get = k => tr.querySelector(`[data-k=${k}]`).value;
+    return {name: get('name'), delay: +get('delay'), percent: +get('percent'), points: p.points};
+  });
+  await api('/api/config', {presets});
+  presetsDirty = false; refresh();
+};
+for (const id of ['homepod', 'wiim_host', 'sync_enabled', 'only_when_airplay', 'dry_run'])
+  $(id).addEventListener('input', () => settingsDirty = true);
+$('saveSettings').onclick = async () => {
+  await api('/api/config', {homepod: $('homepod').value, wiim_host: $('wiim_host').value,
+    sync_enabled: $('sync_enabled').checked, only_when_airplay: $('only_when_airplay').checked, dry_run: $('dry_run').checked});
+  settingsDirty = false; refresh();
+};
+$('savePoint').onclick = async () => { await api('/api/point', {}); presetsDirty = false; refresh(); };
+$('resync').onclick = async () => { await api('/api/resync', {}); refresh(); };
+$('scan').onclick = async () => {
+  $('scanResults').innerHTML = '<span class="muted">Recherche…</span>';
+  const list = await api('/api/scan');
+  $('scanResults').innerHTML = list.map(d => `<button data-a="${d.name}">${d.name} · ${d.model} · ${d.address}</button>`).join('') || '<span class="muted">Rien trouvé</span>';
+};
+$('scanResults').addEventListener('click', e => {
+  if (!e.target.dataset.a) return;
+  $('homepod').value = e.target.dataset.a; settingsDirty = true;
+});
+
+refresh();
+setInterval(refresh, 1000);
+</script>
+</body>
+</html>
