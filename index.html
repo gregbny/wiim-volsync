@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -44,119 +44,208 @@
   .dot { width:10px; height:10px; border-radius:50%; display:inline-block; margin-right:4px; vertical-align:middle; }
   .field { margin-bottom:10px; }
   .field .muted { margin-bottom:4px; }
+  header { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; }
+  header h1 { margin:0; }
+  #lang { font-size:13px; padding:4px 10px; }
 </style>
 </head>
 <body>
 <main>
-  <h1>WiiM Volume Sync</h1>
+  <header><h1>WiiM Volume Sync</h1><button id="lang" title="Language / Langue"></button></header>
   <div class="grid">
     <section class="card">
-      <h2>En direct</h2>
+      <h2 data-i18n="live"></h2>
       <div class="live">
         <div><div class="big" id="hp">–</div><div class="lbl" id="hpName">HomePod</div></div>
-        <div><div class="big" id="target">–</div><div class="lbl">Cible WiiM</div></div>
+        <div><div class="big" id="target">–</div><div class="lbl" data-i18n="target"></div></div>
         <div><div class="big" id="wv">–</div><div class="lbl">WiiM</div></div>
       </div>
       <div class="badges" id="badges"></div>
       <div class="row" id="switch" style="justify-content:center;margin-bottom:12px"></div>
       <div class="row" style="justify-content:center">
-        <button class="primary" id="savePoint">Enregistrer ce point</button>
-        <button id="resync">Resynchroniser</button>
+        <button class="primary" id="savePoint"></button>
+        <button id="resync" data-i18n="resync"></button>
       </div>
       <div class="row" style="justify-content:center;margin-top:8px">
         <span class="muted" id="balanceInfo"></span>
-        <button id="saveBalance">Enregistrer la balance</button>
+        <button id="saveBalance"></button>
       </div>
-      <p class="muted" style="text-align:center;margin:10px 0 0">Calibrer : règle le HomePod, ajuste la WiiM à l'oreille,
-        puis « Enregistrer ce point » pour le preset actif.</p>
+      <p class="muted" style="text-align:center;margin:10px 0 0" data-i18n="calib_help"></p>
     </section>
 
     <section class="card">
-      <h2>Courbes</h2>
+      <h2 data-i18n="curves"></h2>
       <svg id="chart" viewBox="0 0 320 240" width="100%"></svg>
       <div class="row muted" id="legend" style="justify-content:center"></div>
     </section>
   </div>
 
   <section class="card" style="margin-top:16px">
-    <h2>Presets</h2>
+    <h2 data-i18n="presets"></h2>
     <table>
-      <thead><tr><th title="Preset remis quand on éteint la TV HomeKit">Défaut</th><th>Nom</th><th>Délai</th><th>Balance</th><th>EQ (PEQ)</th><th>Correction %</th><th>Points de calibration (HomePod → WiiM)</th><th></th></tr></thead>
+      <thead><tr><th data-i18n="col_default" data-i18n-title="col_default_tip"></th><th data-i18n="col_name"></th><th data-i18n="col_delay"></th>
+        <th data-i18n="col_balance"></th><th>EQ (PEQ)</th><th data-i18n="col_percent"></th><th data-i18n="col_points"></th><th></th></tr></thead>
       <tbody id="presets"></tbody>
     </table>
     <div class="row" style="margin-top:10px">
-      <button class="primary" id="savePresets">Enregistrer les presets</button>
-      <button id="addPreset">+ Ajouter un preset</button>
-      <span class="muted">Le délai est celui que la TV HomeKit applique (l'ordre = ses entrées).
-        Balance de -1 (gauche) à 1 (droite). Balance vide ou EQ « – » = ne pas y toucher.
-        Sans point, WiiM = HomePod × (1 + correction). Avec des points, la courbe passe par eux.</span>
+      <button class="primary" id="savePresets" data-i18n="save_presets"></button>
+      <button id="addPreset" data-i18n="add_preset"></button>
+      <span class="muted" data-i18n="presets_help"></span>
     </div>
   </section>
 
   <div class="grid" style="margin-top:16px">
     <section class="card">
-      <h2>Réglages</h2>
-      <div class="field"><div class="muted">HomePod suivi</div>
-        <div class="row"><input type="text" id="homepod" placeholder="Nom (ex. Cuisine) ou IP" style="flex:1"><button id="scan">Chercher</button></div>
+      <h2 data-i18n="settings"></h2>
+      <div class="field"><div class="muted" data-i18n="homepod_followed"></div>
+        <div class="row"><input type="text" id="homepod" data-i18n-placeholder="homepod_ph" style="flex:1"><button id="scan" data-i18n="scan"></button></div>
         <div id="scanResults" class="row" style="margin-top:6px"></div></div>
-      <div class="field"><div class="muted">WiiM</div><input type="text" id="wiim_host" placeholder="IP de la WiiM"></div>
-      <label class="sw"><input type="checkbox" id="sync_enabled"> Synchro active</label>
-      <label class="sw"><input type="checkbox" id="only_when_airplay"> Seulement quand la WiiM joue en AirPlay</label>
-      <label class="sw"><input type="checkbox" id="dry_run"> Simulation (ne change pas le volume)</label>
-      <button class="primary" id="saveSettings">Enregistrer les réglages</button>
+      <div class="field"><div class="muted">WiiM</div><input type="text" id="wiim_host" data-i18n-placeholder="wiim_ph"></div>
+      <label class="sw"><input type="checkbox" id="sync_enabled"> <span data-i18n="sync_enabled"></span></label>
+      <label class="sw"><input type="checkbox" id="only_when_airplay"> <span data-i18n="only_airplay"></span></label>
+      <label class="sw"><input type="checkbox" id="dry_run"> <span data-i18n="dry_run"></span></label>
+      <button class="primary" id="saveSettings" data-i18n="save_settings"></button>
     </section>
     <section class="card">
-      <h2>Journal</h2>
+      <h2 data-i18n="log"></h2>
       <ul class="events" id="events"></ul>
     </section>
   </div>
 </main>
 
 <script>
+// ---------------------------------------------------------------- translations
+// UI strings, plus log events and API errors (the server sends a key and parameters).
+// To add a language: copy the "en" block, translate it, and add the code to LANGS.
+const I18N = {
+  en: {
+    live: 'Live', target: 'WiiM target', resync: 'Resync', curves: 'Curves', presets: 'Presets', settings: 'Settings', log: 'Log',
+    save_point: 'Save this point', save_point_for: 'Save this point for {name}',
+    save_bal: 'Save balance + EQ', save_bal_for: 'Save balance + EQ for {name}',
+    calib_help: 'Calibrate: set the HomePod, adjust the WiiM by ear, then "Save this point" for the active preset.',
+    move_volume: 'change its volume',
+    badge_preset: 'Preset: {name}', none: 'none', badge_airplay: 'AirPlay playing', badge_no_airplay: 'Not on AirPlay',
+    badge_hp_off: 'HomePod disconnected', badge_wiim_off: 'WiiM unreachable', badge_override: 'Manual WiiM volume',
+    badge_paused: 'Sync paused', badge_dry: 'Dry run', badge_eq: 'Manual EQ', badge_balance: 'Manual balance',
+    balance_unknown: 'WiiM balance unknown', balance_now: 'WiiM balance {v}', eq_now: 'EQ "{v}"', eq_off: 'EQ off',
+    col_default: 'Default', col_default_tip: 'Preset applied when the HomeKit TV is turned off', col_name: 'Name', col_delay: 'Delay',
+    col_balance: 'Balance', col_percent: 'Correction %', col_points: 'Calibration points (HomePod → WiiM)',
+    no_points: 'none', delete: 'Delete', delete_preset: 'Delete this preset', new_preset: 'New',
+    save_presets: 'Save presets', add_preset: '+ Add a preset',
+    presets_help: 'The delay is the one the HomeKit TV sets (order = its inputs). Balance from -1 (left) to 1 (right). Empty balance or EQ "–" = leave it alone. Without points, WiiM = HomePod × (1 + correction); with points, the curve goes through them.',
+    homepod_followed: 'HomePod to follow', homepod_ph: 'Name (e.g. Kitchen) or IP', scan: 'Search', wiim_ph: 'WiiM IP',
+    sync_enabled: 'Sync enabled', only_airplay: 'Only when the WiiM plays AirPlay', dry_run: 'Dry run (changes nothing on the WiiM)',
+    save_settings: 'Save settings', searching: 'Searching…', nothing_found: 'Nothing found',
+    legend: '· x = HomePod, y = WiiM, ○ = now', error: 'Error',
+    // log events
+    ev_ui_port: 'web UI on port {port}', ev_preset: 'preset: {name}', ev_preset_ui: 'preset: {name} (from the web UI)',
+    ev_preset_none: 'no preset matches the delay {delay}', ev_airplay_on: 'WiiM: playing AirPlay', ev_airplay_off: 'WiiM: not playing AirPlay',
+    ev_manual_volume: 'WiiM volume set by hand: {vol} (kept until the HomePod volume changes)', ev_wiim_unreachable: 'WiiM unreachable: {error}',
+    ev_homepod_connected: 'connected to {name} ({host}); volume known after its first change', ev_homepod_lost: 'connection to the HomePod lost',
+    ev_homepod_not_found: '"{name}" not found on the network; retrying in 10 s', ev_homepod_error: 'HomePod: {error}; retrying in 10 s',
+    ev_push_volume: 'HomePod {hp} · {preset} → WiiM {vol}', ev_push_balance: '{preset} → WiiM balance {balance}', ev_push_eq: '{preset} → WiiM EQ "{eq}"',
+    ev_push_failed: 'could not send to the WiiM: {error}', ev_settings_saved: 'settings saved',
+    ev_saved_balance: 'saved for {preset}: balance {balance}', ev_saved_balance_eq: 'saved for {preset}: balance {balance}, EQ "{eq}"',
+    ev_point_saved: 'point saved for {preset}: HomePod {hp} → WiiM {vol}', ev_point_deleted: 'point deleted for {preset}: {hp} → {vol}',
+    ev_resync: 'resync requested', dry_suffix: ' [dry run]',
+    // API errors
+    err_presets_count: 'between 1 and {max} presets (inputs of the HomeKit TV)', err_presets_names: 'each preset needs a name, different from the others',
+    err_presets_delays: 'two presets have the same delay: the app could not tell them apart', err_balance_unknown: 'preset or WiiM balance unknown',
+    err_preset_unknown: 'unknown preset', err_point_unknown: 'preset, HomePod or WiiM volume unknown', err_wiim: 'WiiM: {error}', err_eqlist: 'cannot read the EQ list: {error}',
+  },
+  fr: {
+    live: 'En direct', target: 'Cible WiiM', resync: 'Resynchroniser', curves: 'Courbes', presets: 'Presets', settings: 'Réglages', log: 'Journal',
+    save_point: 'Enregistrer ce point', save_point_for: 'Enregistrer ce point pour {name}',
+    save_bal: 'Enregistrer balance + EQ', save_bal_for: 'Enregistrer balance + EQ pour {name}',
+    calib_help: "Calibrer : règle le HomePod, ajuste la WiiM à l'oreille, puis « Enregistrer ce point » pour le preset actif.",
+    move_volume: 'bouge son volume',
+    badge_preset: 'Preset : {name}', none: 'aucun', badge_airplay: 'AirPlay en lecture', badge_no_airplay: 'Pas en AirPlay',
+    badge_hp_off: 'HomePod déconnecté', badge_wiim_off: 'WiiM injoignable', badge_override: 'Réglage manuel WiiM',
+    badge_paused: 'Synchro en pause', badge_dry: 'Simulation', badge_eq: 'EQ manuel', badge_balance: 'Balance manuelle',
+    balance_unknown: 'Balance WiiM inconnue', balance_now: 'Balance WiiM {v}', eq_now: 'EQ « {v} »', eq_off: 'EQ désactivé',
+    col_default: 'Défaut', col_default_tip: 'Preset remis quand on éteint la TV HomeKit', col_name: 'Nom', col_delay: 'Délai',
+    col_balance: 'Balance', col_percent: 'Correction %', col_points: 'Points de calibration (HomePod → WiiM)',
+    no_points: 'aucun', delete: 'Supprimer', delete_preset: 'Supprimer ce preset', new_preset: 'Nouveau',
+    save_presets: 'Enregistrer les presets', add_preset: '+ Ajouter un preset',
+    presets_help: "Le délai est celui que la TV HomeKit applique (l'ordre = ses entrées). Balance de -1 (gauche) à 1 (droite). Balance vide ou EQ « – » = ne pas y toucher. Sans point, WiiM = HomePod × (1 + correction) ; avec des points, la courbe passe par eux.",
+    homepod_followed: 'HomePod suivi', homepod_ph: 'Nom (ex. Cuisine) ou IP', scan: 'Chercher', wiim_ph: 'IP de la WiiM',
+    sync_enabled: 'Synchro active', only_airplay: 'Seulement quand la WiiM joue en AirPlay', dry_run: 'Simulation (ne change rien sur la WiiM)',
+    save_settings: 'Enregistrer les réglages', searching: 'Recherche…', nothing_found: 'Rien trouvé',
+    legend: '· x = HomePod, y = WiiM, ○ = maintenant', error: 'Erreur',
+    ev_ui_port: 'interface sur le port {port}', ev_preset: 'preset : {name}', ev_preset_ui: "preset : {name} (depuis l'interface)",
+    ev_preset_none: 'aucun preset pour le délai {delay}', ev_airplay_on: 'WiiM : lecture AirPlay', ev_airplay_off: 'WiiM : pas en lecture AirPlay',
+    ev_manual_volume: "WiiM réglée à la main : {vol} (gardé jusqu'au prochain changement du HomePod)", ev_wiim_unreachable: 'WiiM injoignable : {error}',
+    ev_homepod_connected: 'connecté à {name} ({host}) ; volume connu au premier changement', ev_homepod_lost: 'connexion au HomePod perdue',
+    ev_homepod_not_found: '« {name} » introuvable sur le réseau ; nouvel essai dans 10 s', ev_homepod_error: 'HomePod : {error} ; nouvel essai dans 10 s',
+    ev_push_volume: 'HomePod {hp} · {preset} → WiiM {vol}', ev_push_balance: '{preset} → balance WiiM {balance}', ev_push_eq: '{preset} → EQ WiiM « {eq} »',
+    ev_push_failed: "échec de l'envoi à la WiiM : {error}", ev_settings_saved: 'réglages enregistrés',
+    ev_saved_balance: 'enregistré pour {preset} : balance {balance}', ev_saved_balance_eq: 'enregistré pour {preset} : balance {balance}, EQ « {eq} »',
+    ev_point_saved: 'point enregistré pour {preset} : HomePod {hp} → WiiM {vol}', ev_point_deleted: 'point supprimé pour {preset} : {hp} → {vol}',
+    ev_resync: 'resynchronisation demandée', dry_suffix: ' [simulation]',
+    err_presets_count: 'entre 1 et {max} presets (entrées de la TV HomeKit)', err_presets_names: 'chaque preset doit avoir un nom, différent des autres',
+    err_presets_delays: "deux presets ont le même délai : l'app ne pourrait pas les distinguer", err_balance_unknown: 'preset ou balance WiiM inconnu',
+    err_preset_unknown: 'preset inconnu', err_point_unknown: 'preset, volume HomePod ou WiiM inconnu', err_wiim: 'WiiM : {error}', err_eqlist: 'liste des EQ illisible : {error}',
+  },
+};
+const LANGS = ['en', 'fr'];
+let lang = localStorage.getItem('lang') || (navigator.language || 'en').slice(0, 2);
+if (!LANGS.includes(lang)) lang = 'en';
+const t = (key, params = {}) => (I18N[lang][key] ?? I18N.en[key] ?? key).replace(/\{(\w+)\}/g, (_, k) => params[k] ?? '');
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-i18n]').forEach(e => e.textContent = t(e.dataset.i18n));
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(e => e.placeholder = t(e.dataset.i18nPlaceholder));
+  document.querySelectorAll('[data-i18n-title]').forEach(e => e.title = t(e.dataset.i18nTitle));
+  $('lang').textContent = LANGS[(LANGS.indexOf(lang) + 1) % LANGS.length].toUpperCase();
+  if (data) { if (!presetsDirty) renderPresets(); render(); }
+}
+
+// ---------------------------------------------------------------- UI
 const $ = id => document.getElementById(id);
 const COLORS = ['var(--c0)', 'var(--c1)', 'var(--c2)', 'var(--c3)', '#c94f7c', '#7a8b2f'];
 let draftDefault = null, eqNames = [];
 let data = null, presetsDirty = false, settingsDirty = false, draft = null;
 const esc = v => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+const eventText = e => t('ev_' + e.key, e.params) + (e.params && e.params.dry ? t('dry_suffix') : '');
 
 async function api(path, body) {
   const r = await fetch(path, body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
   const j = await r.json();
-  if (!r.ok) alert(j.error || 'Erreur');
+  if (!r.ok) alert(j.error ? t('err_' + j.error, j.params) : t('error'));
   return j;
 }
 
 function render() {
   const s = data.state, c = data.conf;
   $('hp').textContent = s.homepod_volume == null ? '?' : Math.round(s.homepod_volume);
-  $('hpName').textContent = (s.homepod_name || 'HomePod') + (s.homepod_volume == null && s.homepod_connected ? ' · bouge son volume' : '');
+  $('hpName').textContent = (s.homepod_name || 'HomePod') + (s.homepod_volume == null && s.homepod_connected ? ' · ' + t('move_volume') : '');
   $('target').textContent = s.target == null ? '–' : s.target;
   $('wv').textContent = s.wiim_volume == null ? '–' : s.wiim_volume;
-  const b = [];
-  b.push(`<span class="badge ${s.preset ? 'on' : 'warn'}">Preset : ${s.preset || 'aucun'}</span>`);
-  b.push(`<span class="badge ${s.wiim_airplay ? 'on' : ''}">${s.wiim_airplay ? 'AirPlay en lecture' : 'Pas en AirPlay'}</span>`);
-  if (!s.homepod_connected) b.push('<span class="badge warn">HomePod déconnecté</span>');
-  if (!s.wiim_reachable) b.push('<span class="badge warn">WiiM injoignable</span>');
-  if (s.override) b.push('<span class="badge warn">Réglage manuel WiiM</span>');
-  if (!c.sync_enabled) b.push('<span class="badge warn">Synchro en pause</span>');
-  if (c.dry_run) b.push('<span class="badge warn">Simulation</span>');
-  $('badges').innerHTML = b.join('');
   const ap = c.presets.find(p => p.name === s.preset);
   const fmt = v => (v > 0 ? '+' : '') + v.toFixed(2);
-  $('balanceInfo').textContent = (s.wiim_balance == null ? 'Balance WiiM inconnue' : `Balance WiiM ${fmt(s.wiim_balance)}`)
-    + (s.wiim_eq == null ? '' : ` · EQ ${s.wiim_eq ? '« ' + s.wiim_eq + ' »' : 'désactivé'}`);
-  $('saveBalance').disabled = !(ap && s.wiim_balance != null);
-  $('saveBalance').textContent = ap ? `Enregistrer balance + EQ pour ${ap.name}` : 'Enregistrer balance + EQ';
-  if (ap && ap.eq && s.wiim_eq != null && s.wiim_eq !== ap.eq) b.push('<span class="badge warn">EQ manuel</span>');
+  const b = [];
+  b.push(`<span class="badge ${s.preset ? 'on' : 'warn'}">${esc(t('badge_preset', {name: s.preset || t('none')}))}</span>`);
+  b.push(`<span class="badge ${s.wiim_airplay ? 'on' : ''}">${t(s.wiim_airplay ? 'badge_airplay' : 'badge_no_airplay')}</span>`);
+  if (!s.homepod_connected) b.push(`<span class="badge warn">${t('badge_hp_off')}</span>`);
+  if (!s.wiim_reachable) b.push(`<span class="badge warn">${t('badge_wiim_off')}</span>`);
+  if (s.override) b.push(`<span class="badge warn">${t('badge_override')}</span>`);
+  if (ap && ap.eq && s.wiim_eq != null && s.wiim_eq !== ap.eq) b.push(`<span class="badge warn">${t('badge_eq')}</span>`);
   if (ap && ap.balance != null && s.wiim_balance != null && Math.abs(ap.balance - s.wiim_balance) > 0.005)
-    b.push('<span class="badge warn">Balance manuelle</span>');
+    b.push(`<span class="badge warn">${t('badge_balance')}</span>`);
+  if (!c.sync_enabled) b.push(`<span class="badge warn">${t('badge_paused')}</span>`);
+  if (c.dry_run) b.push(`<span class="badge warn">${t('badge_dry')}</span>`);
   $('badges').innerHTML = b.join('');
+  $('balanceInfo').textContent = (s.wiim_balance == null ? t('balance_unknown') : t('balance_now', {v: fmt(s.wiim_balance)}))
+    + (s.wiim_eq == null ? '' : ' · ' + (s.wiim_eq ? t('eq_now', {v: s.wiim_eq}) : t('eq_off')));
+  $('saveBalance').disabled = !(ap && s.wiim_balance != null);
+  $('saveBalance').textContent = ap ? t('save_bal_for', {name: ap.name}) : t('save_bal');
   const sw = c.presets.map(p => `<button data-act="${esc(p.name)}" class="${p.name === s.preset ? 'primary' : ''}">${esc(p.name)}</button>`).join('');
   if ($('switch').dataset.html !== sw) { $('switch').innerHTML = sw; $('switch').dataset.html = sw; }
   $('savePoint').disabled = !(s.preset && s.homepod_volume != null && s.wiim_volume != null);
-  $('savePoint').textContent = s.preset ? `Enregistrer ce point pour ${s.preset}` : 'Enregistrer ce point';
-  $('events').innerHTML = data.events.map(e => `<li>${e.replace(/</g,'&lt;')}</li>`).join('');
-  if (!presetsDirty) { draft = data.conf.presets.map(p => ({...p, points: p.points.slice()})); draftDefault = data.conf.default_preset; renderPresets(); }
+  $('savePoint').textContent = s.preset ? t('save_point_for', {name: s.preset}) : t('save_point');
+  $('events').innerHTML = data.events.map(e => `<li>${esc(e.time + ' ' + eventText(e))}</li>`).join('');
+  if (!presetsDirty) { draft = c.presets.map(p => ({...p, points: p.points.slice()})); draftDefault = c.default_preset; renderPresets(); }
   if (!settingsDirty) renderSettings();
   renderChart();
 }
@@ -172,9 +261,9 @@ function renderPresets() {
           `<option value="${esc(n)}" ${n === (p.eq || '') ? 'selected' : ''}>${n ? esc(n) : '–'}</option>`).join('')}</select></td>
       <td><input type="number" step="1" data-k="percent" value="${p.percent}"></td>
       <td><div class="pts">${p.points.length ? p.points.map((pt, j) =>
-          `<span class="pt">${Math.round(pt[0])} → ${Math.round(pt[1])}<b data-i="${i}" data-j="${j}" title="Supprimer">×</b></span>`).join('')
-          : '<span class="muted">aucun</span>'}</div></td>
-      <td><button data-del="${i}" title="Supprimer ce preset">×</button></td>
+          `<span class="pt">${Math.round(pt[0])} → ${Math.round(pt[1])}<b data-i="${i}" data-j="${j}" title="${t('delete')}">×</b></span>`).join('')
+          : `<span class="muted">${t('no_points')}</span>`}</div></td>
+      <td><button data-del="${i}" title="${t('delete_preset')}">×</button></td>
     </tr>`).join('');
   $('addPreset').disabled = draft.length >= data.conf.max_presets;
 }
@@ -216,30 +305,30 @@ function renderChart() {
   if (s.homepod_volume != null && s.wiim_volume != null)
     g += `<circle cx="${x(s.homepod_volume)}" cy="${y(s.wiim_volume)}" r="5" fill="none" stroke="var(--fg)" stroke-width="1.5"/>`;
   $('chart').innerHTML = g;
-  $('legend').innerHTML = data.conf.presets.map((p, i) => `<span><span class="dot" style="background:${COLORS[i % COLORS.length]}"></span>${p.name}</span>`).join(' ')
-    + ' <span class="muted">· x = HomePod, y = WiiM, ○ = maintenant</span>';
+  $('legend').innerHTML = data.conf.presets.map((p, i) => `<span><span class="dot" style="background:${COLORS[i % COLORS.length]}"></span>${esc(p.name)}</span>`).join(' ')
+    + ` <span class="muted">${t('legend')}</span>`;
 }
 
 async function refresh() {
   try { data = await (await fetch('/api/state')).json(); render(); } catch (e) {}
 }
 
+$('lang').onclick = () => { lang = LANGS[(LANGS.indexOf(lang) + 1) % LANGS.length]; localStorage.setItem('lang', lang); applyLang(); };
 $('presets').addEventListener('input', () => { presetsDirty = true; readDraft(); });
 $('presets').addEventListener('click', e => {
-  const t = e.target;
-  if (t.dataset.del !== undefined) {
+  const el = e.target;
+  if (el.dataset.del !== undefined) {
     if (draft.length <= 1) return;
-    readDraft(); draft.splice(+t.dataset.del, 1);
-  } else if (t.dataset.j !== undefined) {
-    readDraft(); draft[+t.dataset.i].points.splice(+t.dataset.j, 1);
+    readDraft(); draft.splice(+el.dataset.del, 1);
+  } else if (el.dataset.j !== undefined) {
+    readDraft(); draft[+el.dataset.i].points.splice(+el.dataset.j, 1);
   } else return;
   presetsDirty = true; renderPresets();
 });
 $('addPreset').onclick = () => {
   readDraft();
-  const delays = draft.map(p => p.delay);
-  let d = Math.round((Math.min(...delays) - 0.1) * 100) / 100;
-  draft.push({name: 'Nouveau', delay: d, balance: null, eq: null, percent: 0, points: []});
+  const d = Math.round((Math.min(...draft.map(p => p.delay)) - 0.1) * 100) / 100;
+  draft.push({name: t('new_preset'), delay: d, balance: null, eq: null, percent: 0, points: []});
   presetsDirty = true; renderPresets();
 };
 $('savePresets').onclick = async () => {
@@ -263,15 +352,17 @@ $('saveSettings').onclick = async () => {
 $('savePoint').onclick = async () => { await api('/api/point', {}); presetsDirty = false; refresh(); };
 $('resync').onclick = async () => { await api('/api/resync', {}); refresh(); };
 $('scan').onclick = async () => {
-  $('scanResults').innerHTML = '<span class="muted">Recherche…</span>';
+  $('scanResults').innerHTML = `<span class="muted">${t('searching')}</span>`;
   const list = await api('/api/scan');
-  $('scanResults').innerHTML = list.map(d => `<button data-a="${d.name}">${d.name} · ${d.model} · ${d.address}</button>`).join('') || '<span class="muted">Rien trouvé</span>';
+  $('scanResults').innerHTML = list.map(d => `<button data-a="${esc(d.name)}">${esc(d.name)} · ${esc(d.model)} · ${esc(d.address)}</button>`).join('')
+    || `<span class="muted">${t('nothing_found')}</span>`;
 };
 $('scanResults').addEventListener('click', e => {
   if (!e.target.dataset.a) return;
   $('homepod').value = e.target.dataset.a; settingsDirty = true;
 });
 
+applyLang();
 fetch('/api/eqlist').then(r => r.json()).then(l => { if (Array.isArray(l)) { eqNames = l; if (!presetsDirty && draft) renderPresets(); } }).catch(() => {});
 refresh();
 setInterval(refresh, 1000);

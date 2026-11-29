@@ -1,77 +1,106 @@
 # WiiM Volume Sync
 
-Une WiiM (Pro, Mini, Amp…) suit le volume d'un HomePod en AirPlay multiroom,
-avec des presets de position (Table / Salon / Film…) qui regroupent délai de
-synchro, balance, EQ et correction de volume, et une petite interface web pour
-les régler et calibrer.
+Make a [WiiM](https://www.wiimhome.com) streamer (Pro, Mini, Amp…) play nicely with an
+Apple HomePod in an AirPlay multiroom group:
 
-- **Presets** : jusqu'à 6, créés et modifiés dans l'interface. Chacun a un délai
-  de synchro (`SyncPlayExtraDelay`), et en option une balance et un profil PEQ de la WiiM.
-- **Preset actif** : lu sur la WiiM, d'après son délai. Il est choisi par la TV
-  « Sync WiiM » de Homebridge ([homebridge/](homebridge/)) ou par l'app WiiM.
-  Quand il change, l'app applique sa balance et son EQ ; un réglage manuel sur la
-  WiiM reste jusqu'au prochain changement de preset.
-- **Changer de preset** : depuis la TV HomeKit, l'app WiiM, ou les boutons de
-  l'interface (la TV HomeKit suit en 10 s environ).
-- **Volume** : WiiM = courbe(volume HomePod). Sans point de calibration :
-  HomePod × (1 + correction %). Avec des points, la courbe passe par eux
-  (linéaire entre deux points, proportionnelle au-delà du dernier).
-- **Le HomePod est maître** : la WiiM n'est réglée que quand le volume du HomePod
-  ou le preset change. Un réglage manuel de la WiiM reste jusque-là, ou jusqu'à
-  « Resynchroniser ».
-- Le HomePod est retrouvé **par son nom** sur le réseau (mDNS), son IP peut changer.
-  Il est lu via [pyatv](https://pyatv.dev), sans appairage.
+- **The WiiM follows the HomePod's volume**, through a correction curve you calibrate by ear.
+- **Listening-position presets** (e.g. Dining / Living room / Movie) bundle the WiiM's
+  multiroom sync delay, balance, PEQ profile and volume correction.
+- **A small web UI** (English / French) to switch, edit and calibrate presets.
+- **Optional HomeKit control**: a Homebridge "TV" whose inputs are the presets.
 
-## Installation sur Unraid
+Runs as a single Docker container (made for Unraid, works anywhere with host networking).
 
-1. Récupérer le modèle :
+## How it works
+
+- **Presets** (up to 6) are created and edited in the web UI. Each one has a sync delay
+  (the WiiM's `SyncPlayExtraDelay`) and, optionally, a balance and a PEQ profile.
+- **Active preset**: read from the WiiM, by its current delay. It is switched from the web
+  UI, the HomeKit TV ([homebridge/](homebridge/)) or the WiiM app. When it changes, the app
+  applies its balance and EQ; a manual change on the WiiM stays until the next preset change.
+- **Volume**: WiiM = curve(HomePod volume). Without calibration points:
+  HomePod × (1 + correction %). With points, the curve goes through them (linear between
+  two points, proportional beyond the last one).
+- **The HomePod is the master**: the WiiM volume is set only when the HomePod volume or the
+  preset changes. A manual WiiM change stays until then, or until "Resync".
+- The HomePod is found **by name** on the network (mDNS), so its IP may change. Its volume is
+  read with [pyatv](https://pyatv.dev), no pairing needed.
+
+## Install on Unraid
+
+1. Get the template:
 
    ```bash
    wget -O /boot/config/plugins/dockerMan/templates-user/my-wiim-volsync.xml https://raw.githubusercontent.com/gregbny/wiim-volsync/main/unraid/wiim-volsync.xml
    ```
 
-2. Onglet **Docker** → **Add Container** → modèle **wiim-volsync**.
-   Renseigner le nom du HomePod (ex. `Cuisine`) et l'IP de la WiiM, puis **Apply**.
-3. Interface : `http://<ip-unraid>:8089`.
+2. **Docker** tab → **Add Container** → template **wiim-volsync**.
+   Fill in the HomePod name (e.g. `Kitchen`) and the WiiM IP, then **Apply**.
+3. Web UI: `http://<unraid-ip>:8089`.
 
-Le conteneur doit être en réseau `host` (déjà réglé dans le modèle) pour voir les HomePod.
-Mises à jour : **Check for updates** dans l'onglet Docker.
+The container must use `host` networking (set in the template) to see the HomePods.
+Updates: **Check for updates** in the Docker tab.
 
-### Sans Unraid
+### Without Unraid
 
 ```bash
-docker run -d --name wiim-volsync --restart unless-stopped --network host -e HOMEPOD=Cuisine -e WIIM_HOST=192.168.1.20 -v /chemin/vers/data:/data ghcr.io/gregbny/wiim-volsync:latest
+docker run -d --name wiim-volsync --restart unless-stopped --network host -e HOMEPOD=Kitchen -e WIIM_HOST=192.168.1.20 -v /path/to/data:/data ghcr.io/gregbny/wiim-volsync:latest
 ```
 
 ## Calibration
 
-1. Mettre le preset voulu et jouer de la musique en AirPlay sur les deux.
-2. Régler le HomePod, ajuster la WiiM à l'oreille (app WiiM ou télécommande).
-3. **Enregistrer ce point** : il entre dans la courbe du preset. Recommencer à
-   plusieurs volumes si l'écart n'est pas linéaire.
+1. Select the preset and play music over AirPlay on both speakers.
+2. Set the HomePod volume, adjust the WiiM by ear (WiiM app or remote).
+3. **Save this point**: it becomes part of the preset's curve. Repeat at a few volumes
+   if the gap is not linear.
+4. Balance and EQ: set them in the WiiM app, then **Save balance + EQ** for the active preset.
 
-Bon à savoir : le volume du HomePod n'est connu qu'après son premier changement
-(au démarrage et après une reconnexion). C'est une limite du HomePod.
+Note: the HomePod volume is only known after its first change (on start and after a
+reconnection). This is a HomePod limitation.
 
-## Variables
+## Settings
 
-| Variable    | Défaut  | Rôle                                                        |
-|-------------|---------|-------------------------------------------------------------|
-| `HOMEPOD`   |         | Nom ou IP du HomePod (premier démarrage, puis dans l'UI)    |
-| `WIIM_HOST` |         | IP de la WiiM (premier démarrage, puis dans l'UI)           |
-| `PORT`      | `8089`  | Port de l'interface                                         |
-| `DATA_DIR`  | `/data` | Réglages et calibration (`config.json`)                     |
+| Variable    | Default | Purpose                                                  |
+|-------------|---------|----------------------------------------------------------|
+| `HOMEPOD`   |         | HomePod name or IP (first start, then in the web UI)     |
+| `WIIM_HOST` |         | WiiM IP (first start, then in the web UI)                |
+| `PORT`      | `8089`  | Web UI port                                              |
+| `DATA_DIR`  | `/data` | Settings and calibration (`config.json`)                 |
 
-## Homebridge (presets dans HomeKit)
+The web UI language follows the browser (English or French) and can be switched with
+the button at the top right.
 
-[homebridge/](homebridge/) contient une TV [Cmd4](https://github.com/ztalbot2000/homebridge-cmd4)
-« Sync WiiM » dont les entrées sont les presets de l'app (6 au maximum) :
+## HomeKit (Homebridge)
 
-- copier `wiim-sync.sh` dans le dossier de Homebridge (`/homebridge`) et y mettre
-  l'adresse de l'app et l'IP de la WiiM ;
-- ajouter `cmd4-accessory.json` dans la liste `accessories` de la plateforme Cmd4.
+[homebridge/](homebridge/) holds a [Cmd4](https://github.com/ztalbot2000/homebridge-cmd4)
+"TV" accessory whose inputs are the app's presets (6 at most):
 
-Le script lit les presets (noms, délais, balances) sur l'app : tout se règle dans
-l'interface. Il en garde une copie (`wiim-sync.cache`) pour fonctionner si l'app
-est arrêtée. L'ordre des presets dans l'interface est celui des entrées de la TV ;
-le preset « défaut » est celui remis quand on éteint la TV.
+- copy `wiim-sync.sh` to the Homebridge folder (`/homebridge`) and set the app URL and
+  the WiiM IP at the top;
+- add `cmd4-accessory.json` to the `accessories` list of the Cmd4 platform, then restart
+  Homebridge and add the TV in the Home app (it is published as a separate accessory).
+
+The script reads the presets (names, delays, balances) from the app, so everything is
+edited in the web UI. It keeps a copy (`wiim-sync.cache`) to keep working if the app is
+down. The preset order in the web UI is the order of the TV inputs; the "default" preset is
+the one applied when the TV is turned off.
+
+## WiiM HTTP API used
+
+All on `https://<wiim>/httpapi.asp?command=` (self-signed certificate):
+
+| Purpose            | Command                                                                     |
+|--------------------|-----------------------------------------------------------------------------|
+| Sync delay         | `GetSyncPlayExtraDelay`, `SetSyncPlayExtraDelay:<value>` (unit undocumented) |
+| Volume, AirPlay    | `getPlayerStatus`, `setPlayerCmd:vol:<0-100>`                               |
+| Balance            | `getChannelBalance`, `setChannelBalance:<-1.0..1.0>`                        |
+| PEQ profiles       | `EQv2GetList:<plugin URI>`, `EQGetLV2SourceBandEx:<json>`, `EQv2SourceLoad:<json>` |
+
+PEQ commands use the plugin URI `http://moddevices.com/plugins/caps/EqNp` and a JSON
+parameter (`source_name`, `pluginURI`, `Name`), URL-encoded. Thanks to
+[cvdlinden/wiim-httpapi](https://cvdlinden.github.io/wiim-httpapi/) and
+[pywiim](https://github.com/mjcumming/pywiim) for documenting them.
+
+## License
+
+[MIT](LICENSE)

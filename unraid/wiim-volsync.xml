@@ -8,12 +8,12 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/gregbny/wiim-volsync/issues</Support>
   <Project>https://github.com/gregbny/wiim-volsync</Project>
-  <Overview>La WiiM suit le volume d'un HomePod, avec une correction par preset de synchro multiroom (Table / Salon / Film). Interface de calibration intégrée.</Overview>
+  <Overview>A WiiM follows the volume of an Apple HomePod in AirPlay multiroom, with listening-position presets (sync delay, balance, PEQ, volume curve) and a web UI (English / French) to tune and calibrate them.</Overview>
   <Category>MediaServer:Music HomeAutomation:</Category>
   <WebUI>http://[IP]:[PORT:8089]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/gregbny/wiim-volsync/main/unraid/wiim-volsync.xml</TemplateURL>
-  <Config Name="Port de l'interface" Target="PORT" Default="8089" Mode="" Description="Port de l'interface web (réseau host)." Type="Variable" Display="always" Required="true" Mask="false">8089</Config>
-  <Config Name="HomePod" Target="HOMEPOD" Default="" Mode="" Description="Nom du HomePod suivi (ex. Cuisine) ou son IP. Utilisé au premier démarrage, modifiable ensuite dans l'interface." Type="Variable" Display="always" Required="false" Mask="false"></Config>
-  <Config Name="WiiM" Target="WIIM_HOST" Default="" Mode="" Description="IP de la WiiM. Utilisée au premier démarrage, modifiable ensuite dans l'interface." Type="Variable" Display="always" Required="false" Mask="false"></Config>
-  <Config Name="Données" Target="/data" Default="/mnt/user/appdata/wiim-volsync" Mode="rw" Description="Réglages et points de calibration (config.json)." Type="Path" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/wiim-volsync</Config>
+  <Config Name="Web UI port" Target="PORT" Default="8089" Mode="" Description="Web UI port (host network)." Type="Variable" Display="always" Required="true" Mask="false">8089</Config>
+  <Config Name="HomePod" Target="HOMEPOD" Default="" Mode="" Description="Name (e.g. Kitchen) or IP of the HomePod to follow. Used on first start, then editable in the web UI." Type="Variable" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="WiiM" Target="WIIM_HOST" Default="" Mode="" Description="IP of the WiiM. Used on first start, then editable in the web UI." Type="Variable" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/wiim-volsync" Mode="rw" Description="Settings and calibration points (config.json)." Type="Path" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/wiim-volsync</Config>
 </Container>

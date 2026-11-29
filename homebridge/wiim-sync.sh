@@ -21,7 +21,7 @@ presets() {
   else
     rm -f "$tmp"
   fi
-  if [ -s "$CACHE" ]; then cat "$CACHE"; else printf 'default 1\n1|-0.870||Salon\n'; fi
+  if [ -s "$CACHE" ]; then cat "$CACHE"; else printf 'default 1\n1|-0.870||Default\n'; fi
 }
 
 field() {  # field <n> <column: 2=delay 3=balance 4=name>
