@@ -37,7 +37,9 @@ screen, like an app.
 - Title, artist, album, position and source app come from the HomePod (pyatv).
 - Play/pause, next and previous go to the HomePod, which relays them to the device that
   streams. So anyone at home can pause music that someone else's iPhone sends over AirPlay.
-- The volume slider sets the HomePod; the WiiM follows through the active preset's curve.
+- The volume pill sets the HomePod; the WiiM follows through the active preset's curve.
+  It is made for low volumes: the first 15 % take about 40 % of its width, dragging is
+  relative and slowed down, and − / + change it by 1 (hold to repeat).
 - The album art comes from the WiiM (the HomePod doesn't share it), so it shows when the
   WiiM is part of the AirPlay group.
 - The preset buttons under the player switch the listening position. Everything else

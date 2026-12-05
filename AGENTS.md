@@ -37,6 +37,8 @@ Small project, no build step. Read this before changing it.
 - Player commands sent to the HomePod are relayed to the iPhone that streams (tested with
   Plexamp). The HomePod reports the new play state a few seconds late: the UI holds the
   requested state for 4 s.
+- The settings sheet is shown/hidden in JS, without hash or history navigation: an iOS
+  home-screen app has no back button and `history.back()` left users stuck there.
 - Dry run only covers writes to the WiiM: player buttons and the volume slider still act
   on the HomePod.
 
