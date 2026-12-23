@@ -83,6 +83,7 @@ reconnection). This is a HomePod limitation.
 |-------------|---------|----------------------------------------------------------|
 | `HOMEPOD`   |         | HomePod name or IP (first start, then in the web UI)     |
 | `WIIM_HOST` |         | WiiM IP (first start, then in the web UI)                |
+| `ROUTER`    |         | Optional: IP of [airplay-router](https://github.com/gregbny/airplay-router), for titles, artwork and buttons (first start, then in the web UI) |
 | `PORT`      | `8089`  | Web UI port                                              |
 | `DATA_DIR`  | `/data` | Settings and calibration (`config.json`)                 |
 

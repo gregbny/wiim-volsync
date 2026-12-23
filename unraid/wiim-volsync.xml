@@ -15,5 +15,6 @@
   <Config Name="Web UI port" Target="PORT" Default="8089" Mode="" Description="Web UI port (host network)." Type="Variable" Display="always" Required="true" Mask="false">8089</Config>
   <Config Name="HomePod" Target="HOMEPOD" Default="" Mode="" Description="Name (e.g. Kitchen) or IP of the HomePod to follow. Used on first start, then editable in the web UI." Type="Variable" Display="always" Required="false" Mask="false"></Config>
   <Config Name="WiiM" Target="WIIM_HOST" Default="" Mode="" Description="IP of the WiiM. Used on first start, then editable in the web UI." Type="Variable" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="AirPlay router" Target="ROUTER" Default="" Mode="" Description="Optional: IP of the airplay-router container, for its titles, artwork and buttons. Used on first start, then editable in the web UI." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
   <Config Name="Data" Target="/data" Default="/mnt/user/appdata/wiim-volsync" Mode="rw" Description="Settings and calibration points (config.json)." Type="Path" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/wiim-volsync</Config>
 </Container>

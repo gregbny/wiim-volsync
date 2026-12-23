@@ -10,6 +10,9 @@ Small project, no build step. Read this before changing it.
 - Now Playing: `homepod_connection` also reads `atv.metadata.playing()` every second into
   `STATE["now"]`, and keeps the connection in `HP["atv"]` for `/api/control` and
   `/api/volume`. `/api/artwork` proxies the WiiM's album art (HTTPS, self-signed).
+- airplay-router (optional, `router` setting): `router_poller` reads its `/api/now` every
+  second. `router_plays()` decides whether the player shows the router or the HomePod;
+  buttons and artwork follow. It never touches volumes, presets or the WiiM.
 - `index.html`: the web UI, vanilla JS, no dependencies. The player is the home screen;
   the settings view (`#settings`) is behind the cog. All strings, log events and API
   errors are translated there (`I18N`, keys `ev_*` for events, `err_*` for errors).

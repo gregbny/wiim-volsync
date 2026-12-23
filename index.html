@@ -231,6 +231,7 @@
         <div class="row"><input type="text" id="homepod" data-i18n-placeholder="homepod_ph" style="flex:1"><button id="scan" data-i18n="scan"></button></div>
         <div id="scanResults" class="row" style="margin-top:6px"></div></div>
       <div class="field"><div class="muted">WiiM</div><input type="text" id="wiim_host" data-i18n-placeholder="wiim_ph"></div>
+      <div class="field"><div class="muted" data-i18n="router"></div><input type="text" id="router" data-i18n-placeholder="router_ph"></div>
       <label class="sw"><input type="checkbox" id="sync_enabled"> <span data-i18n="sync_enabled"></span></label>
       <label class="sw"><input type="checkbox" id="only_when_airplay"> <span data-i18n="only_airplay"></span></label>
       <label class="sw"><input type="checkbox" id="dry_run"> <span data-i18n="dry_run"></span></label>
@@ -264,7 +265,8 @@ const I18N = {
     no_points: 'none', delete: 'Delete', delete_preset: 'Delete this preset', new_preset: 'New',
     save_presets: 'Save presets', add_preset: '+ Add a preset',
     presets_help: 'The delay is the one the HomeKit TV sets (order = its inputs). Balance from -1 (left) to 1 (right). Empty balance or EQ "–" = leave it alone. Without points, WiiM = HomePod × (1 + correction); with points, the curve goes through them.',
-    homepod_followed: 'HomePod to follow', homepod_ph: 'Name (e.g. Kitchen) or IP', scan: 'Search', wiim_ph: 'WiiM IP',
+    homepod_followed: 'HomePod to follow', homepod_ph: 'Name (e.g. Kitchen) or IP', scan: 'Search', wiim_ph: 'WiiM IP', router: 'airplay-router (optional): titles, artwork and buttons', router_ph: 'IP of the airplay-router container',
+    ev_router_connected: 'connected to airplay-router', ev_router_lost: 'connection to airplay-router lost: {error}',
     sync_enabled: 'Sync enabled', only_airplay: 'Only when the WiiM plays AirPlay', dry_run: 'Dry run (changes nothing on the WiiM)',
     save_settings: 'Save settings', searching: 'Searching…', nothing_found: 'Nothing found',
     legend: '· x = HomePod, y = WiiM, ○ = now', error: 'Error',
@@ -304,7 +306,8 @@ const I18N = {
     no_points: 'aucun', delete: 'Supprimer', delete_preset: 'Supprimer ce preset', new_preset: 'Nouveau',
     save_presets: 'Enregistrer les presets', add_preset: '+ Ajouter un preset',
     presets_help: "Le délai est celui que la TV HomeKit applique (l'ordre = ses entrées). Balance de -1 (gauche) à 1 (droite). Balance vide ou EQ « – » = ne pas y toucher. Sans point, WiiM = HomePod × (1 + correction) ; avec des points, la courbe passe par eux.",
-    homepod_followed: 'HomePod suivi', homepod_ph: 'Nom (ex. Cuisine) ou IP', scan: 'Chercher', wiim_ph: 'IP de la WiiM',
+    homepod_followed: 'HomePod suivi', homepod_ph: 'Nom (ex. Cuisine) ou IP', scan: 'Chercher', wiim_ph: 'IP de la WiiM', router: 'airplay-router (facultatif) : titres, pochettes et boutons', router_ph: 'IP du conteneur airplay-router',
+    ev_router_connected: 'connecté à airplay-router', ev_router_lost: 'connexion à airplay-router perdue : {error}',
     sync_enabled: 'Synchro active', only_airplay: 'Seulement quand la WiiM joue en AirPlay', dry_run: 'Simulation (ne change rien sur la WiiM)',
     save_settings: 'Enregistrer les réglages', searching: 'Recherche…', nothing_found: 'Rien trouvé',
     legend: '· x = HomePod, y = WiiM, ○ = maintenant', error: 'Erreur',
@@ -555,6 +558,7 @@ function renderSettings() {
   const c = data.conf;
   $('homepod').value = c.homepod;
   $('wiim_host').value = c.wiim_host;
+  $('router').value = c.router;
   for (const k of ['sync_enabled', 'only_when_airplay', 'dry_run']) $(k).checked = c[k];
 }
 
@@ -615,10 +619,10 @@ $('switch').addEventListener('click', async e => {
   await api('/api/activate', {preset: e.target.dataset.act}); refresh();
 });
 $('saveBalance').onclick = async () => { await api('/api/balance', {}); presetsDirty = false; refresh(); };
-for (const id of ['homepod', 'wiim_host', 'sync_enabled', 'only_when_airplay', 'dry_run'])
+for (const id of ['homepod', 'wiim_host', 'router', 'sync_enabled', 'only_when_airplay', 'dry_run'])
   $(id).addEventListener('input', () => settingsDirty = true);
 $('saveSettings').onclick = async () => {
-  await api('/api/config', {homepod: $('homepod').value, wiim_host: $('wiim_host').value,
+  await api('/api/config', {homepod: $('homepod').value, wiim_host: $('wiim_host').value, router: $('router').value,
     sync_enabled: $('sync_enabled').checked, only_when_airplay: $('only_when_airplay').checked, dry_run: $('dry_run').checked});
   settingsDirty = false; refresh();
 };

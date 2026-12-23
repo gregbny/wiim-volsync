@@ -13,6 +13,9 @@
   pyatv, and play/pause/next/previous/volume are sent through it. This also works when
   someone else's iPhone streams to the HomePod: the HomePod relays the commands to it.
   The album art comes from the WiiM (the HomePod doesn't share it).
+- Optional: the sound can come through airplay-router (github.com/gregbny/airplay-router).
+  With its address, what it plays, the album art and the buttons go through it. The volumes
+  don't: they are handled in the same way with or without it.
 - Config lives in $DATA_DIR/config.json and is edited from the UI on $PORT.
 """
 
@@ -40,6 +43,7 @@ HERE = Path(__file__).resolve().parent
 DEFAULT_CONF = {
     "homepod": os.environ.get("HOMEPOD", ""),    # name (e.g. "Cuisine") or IP
     "wiim_host": os.environ.get("WIIM_HOST", ""),
+    "router": os.environ.get("ROUTER", ""),      # address of airplay-router, "" without it
     "sync_enabled": True,
     "only_when_airplay": True,
     "dry_run": False,
@@ -102,10 +106,15 @@ STATE = {
     "target": None,
     "override": False,        # WiiM volume changed by someone else since our last push
     "last_push": None,
-    "now": None,              # what the HomePod plays, see read_now_playing()
+    "now": None,              # what is played, see show_now()
+    "router_connected": False,
     "wiim_title": None,       # title the WiiM receives (for the album art)
 }
-HP = {"atv": None}  # current pyatv connection to the HomePod, for the player controls
+HP = {"atv": None, "now": None}  # current pyatv connection to the HomePod, and what it plays
+# What airplay-router plays. "shown": it is what the player shows; "titles": the last ones
+ROUTER = {"now": None, "shown": False, "titles": collections.deque(maxlen=5), "other_since": None}
+ROUTER_APPS = {"airplay": "AirPlay", "spotify": "Spotify", "plexamp": "Plexamp"}
+OTHER_SECONDS = 10  # the HomePod tells a pause a few seconds late
 CONTROLS = ("play", "pause", "play_pause", "next", "previous")
 EVENTS = collections.deque(maxlen=40)
 WAKE = None  # asyncio.Event, created inside the running loop
@@ -140,6 +149,8 @@ EVENT_TEXT = {
     "point_deleted": "point deleted for {preset}: {hp} → {vol}",
     "resync": "resync requested",
     "control": "player: {action}",
+    "router_connected": "connected to airplay-router",
+    "router_lost": "connection to airplay-router lost: {error}",
 }
 
 
@@ -341,11 +352,72 @@ async def read_now_playing(atv):
         app = app.name if app else None
     except Exception:
         app = None
-    STATE["now"] = {
+    HP["now"] = {
         "state": p.device_state.name.lower(),  # idle, loading, paused, playing, stopped, seeking
         "title": p.title, "artist": p.artist, "album": p.album,
         "position": p.position, "total": p.total_time, "app": app,
     }
+    show_now()
+
+
+# ---------------------------------------------------------------- airplay-router
+
+def router_plays():
+    """Whether the sound comes through the router, now or before the pause."""
+    now, homepod = ROUTER["now"], HP["now"]
+    if now is None:
+        return False
+    if now["state"] == "playing":
+        ROUTER["other_since"] = None
+        if now["title"] and now["title"] not in ROUTER["titles"]:
+            ROUTER["titles"].append(now["title"])
+        return True
+    title = homepod and homepod["title"]
+    if not homepod or homepod["state"] != "playing" or not title or title.startswith("router") or title in ROUTER["titles"]:
+        ROUTER["other_since"] = None
+        return ROUTER["shown"]
+    # The router is silent, and the HomePod plays something else: someone streams to it directly
+    ROUTER["other_since"] = ROUTER["other_since"] or time.monotonic()
+    return ROUTER["shown"] and time.monotonic() - ROUTER["other_since"] < OTHER_SECONDS
+
+
+def show_now():
+    ROUTER["shown"] = router_plays()
+    STATE["now"] = ROUTER["now"] if ROUTER["shown"] else HP["now"]
+
+
+def router(path, body=None):
+    host = CONF["router"].strip()
+    url = f"http://{host if ':' in host else host + ':8091'}{path}"
+    request = urllib.request.Request(url, None if body is None else json.dumps(body).encode(),
+                                     {"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=4) as r:
+        return r.read()
+
+
+async def router_poller():
+    loop = asyncio.get_running_loop()
+    while True:
+        await asyncio.sleep(1)
+        now = connected = None
+        if CONF["router"].strip():
+            try:
+                now = json.loads(await loop.run_in_executor(None, router, "/api/now"))
+                connected = True
+                now = None if now["state"] == "idle" else {
+                    "state": now["state"], "title": now["title"], "artist": now["artist"], "album": now["album"],
+                    "position": (now["position_ms"] or 0) / 1000, "total": now["duration_ms"] and now["duration_ms"] / 1000,
+                    "app": ROUTER_APPS.get(now["source"]), "artwork": now["artwork"],
+                }
+            except Exception as e:
+                now = None
+                if STATE["router_connected"]:
+                    event("router_lost", error=e)
+        if connected and not STATE["router_connected"]:
+            event("router_connected")
+        STATE["router_connected"] = bool(connected)
+        ROUTER["now"] = now
+        show_now()
 
 
 async def find_homepod(loop, wanted):
@@ -395,8 +467,9 @@ async def homepod_connection():
             event("homepod_error", error=e)
             await asyncio.sleep(10)
         finally:
-            STATE.update(homepod_connected=False, homepod_volume=None, now=None)
-            HP["atv"] = None
+            STATE.update(homepod_connected=False, homepod_volume=None)
+            HP.update(atv=None, now=None)
+            show_now()
             if atv:
                 atv.close()
 
@@ -515,7 +588,7 @@ async def api_state(request):
 
 async def api_config(request):
     body = await request.json()
-    for key in ("homepod", "wiim_host"):
+    for key in ("homepod", "wiim_host", "router"):
         if key in body:
             CONF[key] = str(body[key]).strip()
     for key in ("sync_enabled", "only_when_airplay", "dry_run"):
@@ -671,11 +744,19 @@ async def api_control(request):
     action = (await request.json()).get("action")
     if action not in CONTROLS:
         return error("control_unknown")
+    sent = False
+    if ROUTER["shown"]:
+        try:
+            await asyncio.get_running_loop().run_in_executor(None, router, "/api/control", {"action": action})
+            sent = True
+        except Exception as e:
+            log.info("the router doesn't take the button, trying the HomePod: %s", e)
     atv = HP["atv"]
-    if atv is None:
+    if atv is None and not sent:
         return error("homepod_offline", 503)
     try:
-        await asyncio.wait_for(getattr(atv.remote_control, action)(), 5)
+        if not sent:
+            await asyncio.wait_for(getattr(atv.remote_control, action)(), 5)
     except Exception as e:
         return error("control", 502, error=str(e) or type(e).__name__)
     event("control", action=action)
@@ -701,8 +782,16 @@ async def api_volume(request):
 
 
 async def api_artwork(request):
-    """Album art of the current track, from the WiiM, else from the HomePod. 404 if none."""
+    """Album art of the current track, from the router if it plays, the WiiM, else from the HomePod. 404 if none."""
     loop = asyncio.get_running_loop()
+    path = ROUTER["shown"] and (ROUTER["now"] or {}).get("artwork")
+    if path:
+        try:
+            data = await loop.run_in_executor(None, router, path)
+            if image_type(data).startswith("image/"):
+                return web.Response(body=data, content_type=image_type(data), headers={"Cache-Control": "max-age=3600"})
+        except Exception:
+            pass
     title = (STATE["now"] or {}).get("title")
     try:
         art = await loop.run_in_executor(None, wiim_artwork)
@@ -754,7 +843,7 @@ async def main():
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", PORT).start()
     event("ui_port", port=PORT)
-    await asyncio.gather(wiim_poller(), homepod_connection(), sync_worker())
+    await asyncio.gather(wiim_poller(), homepod_connection(), sync_worker(), router_poller())
 
 
 if __name__ == "__main__":
