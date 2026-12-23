@@ -113,7 +113,7 @@ STATE = {
 HP = {"atv": None, "now": None}  # current pyatv connection to the HomePod, and what it plays
 # What airplay-router plays. "shown": it is what the player shows; "titles": the last ones
 ROUTER = {"now": None, "shown": False, "titles": collections.deque(maxlen=5), "other_since": None}
-ROUTER_APPS = {"airplay": "AirPlay", "spotify": "Spotify", "plexamp": "Plexamp"}
+ROUTER_APPS = {"airplay": "AirPlay", "spotify": "Spotify", "caldera": "Caldera"}
 OTHER_SECONDS = 10  # the HomePod tells a pause a few seconds late
 CONTROLS = ("play", "pause", "play_pause", "next", "previous")
 EVENTS = collections.deque(maxlen=40)
